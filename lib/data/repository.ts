@@ -11,6 +11,18 @@ import { coversElection, counselRecord, currentRecordYear, RecordSummary, unionR
 
 import { hasDatabase } from "@/lib/db/client";
 import * as pg from "@/lib/data/pgRepository";
+import { connection } from "next/server";
+
+/**
+ * True when reading from Postgres. It also marks the page as rendered per
+ * request: database pages are never pre-rendered at build time, when the
+ * schema may not exist yet (first deploy) and any data would be frozen stale.
+ */
+async function live(): Promise<boolean> {
+  if (!hasDatabase()) return false;
+  await connection();
+  return true;
+}
 
 export type DataMode = "demo" | "database";
 /** "database" whenever DATABASE_URL is set; fixtures are only served without one. */
@@ -65,7 +77,7 @@ function sortValue(r: CaseRow, key: SortKey): string | number | null {
 export interface CasePage { rows: CaseRow[]; total: number; page: number; pageSize: number; pages: number; year: number; asOf: string | null }
 
 export async function listCases(q: CaseQuery): Promise<CasePage> {
-  if (hasDatabase()) return pg.pgListCases(q);
+  if (await live()) return pg.pgListCases(q);
   const year = q.year ?? currentRecordYear();
   const map = casesByNumber();
   const rows = CASES.filter((c) => matchesFilters(c, q)).map((c) => buildRow(c, year, ELECTIONS, map));
@@ -77,7 +89,7 @@ export async function listCases(q: CaseQuery): Promise<CasePage> {
 }
 
 export async function getCase(caseNumber: string, year?: number) {
-  if (hasDatabase()) return pg.pgGetCase(caseNumber, year);
+  if (await live()) return pg.pgGetCase(caseNumber, year);
   const c = CASES.find((x) => x.caseNumber === caseNumber);
   if (!c) return null;
   const y = year ?? currentRecordYear();
@@ -91,7 +103,7 @@ export async function getCase(caseNumber: string, year?: number) {
 
 
 export async function dashboardStats() {
-  if (hasDatabase()) return pg.pgDashboardStats();
+  if (await live()) return pg.pgDashboardStats();
   const open = CASES.filter((c) => c.status === "open");
   const today = new Date().toISOString().slice(0, 10);
   return {
@@ -107,23 +119,23 @@ export async function dashboardStats() {
 }
 
 export async function listArticles(search = "", category?: string): Promise<Article[]> {
-  if (hasDatabase()) return pg.pgListArticles(search, category);
+  if (await live()) return pg.pgListArticles(search, category);
   const s = search.toLowerCase();
   return ARTICLES.filter((a) => (!category || a.category === category) && (!s || `${a.title} ${a.summary}`.toLowerCase().includes(s)))
     .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
 }
-export async function getArticle(id: string) { if (hasDatabase()) return pg.pgGetArticle(id); return ARTICLES.find((a) => a.id === id) ?? null; }
+export async function getArticle(id: string) { if (await live()) return pg.pgGetArticle(id); return ARTICLES.find((a) => a.id === id) ?? null; }
 
 export async function listLegal(search = "", kind?: string, jurisdiction?: string): Promise<LegalItem[]> {
-  if (hasDatabase()) return pg.pgListLegal(search, kind, jurisdiction);
+  if (await live()) return pg.pgListLegal(search, kind, jurisdiction);
   const s = search.toLowerCase();
   return LEGAL_ITEMS.filter((l) => (!kind || l.kind === kind) && (!jurisdiction || l.jurisdiction === jurisdiction)
     && (!s || `${l.officialId} ${l.title} ${l.subjects.join(" ")}`.toLowerCase().includes(s)));
 }
-export async function getLegal(id: string) { if (hasDatabase()) return pg.pgGetLegal(id); return LEGAL_ITEMS.find((l) => l.id === id) ?? null; }
+export async function getLegal(id: string) { if (await live()) return pg.pgGetLegal(id); return LEGAL_ITEMS.find((l) => l.id === id) ?? null; }
 
 export async function recordDrilldown(kind: "local" | "parent" | "attorney" | "firm", id: string, year: number): Promise<RecordSummary | null> {
-  if (hasDatabase()) return pg.pgRecordDrilldown(kind, id, year);
+  if (await live()) return pg.pgRecordDrilldown(kind, id, year);
   const map = casesByNumber();
   if (kind === "local" || kind === "parent") {
     const u = CASES.flatMap((c) => c.unions).find((u) => (kind === "local" ? u.local?.id : u.parent?.id) === id);
@@ -153,6 +165,6 @@ export interface UpdateStatus {
 /** Source register overlaid with the database's recorded states and times (never invented). */
 export async function updateStatus(): Promise<UpdateStatus> {
   const { SOURCES } = await import("@/lib/data/sources");
-  if (!hasDatabase()) return { sources: SOURCES, workerLastBeat: null, workerRunning: false };
+  if (!(await live())) return { sources: SOURCES, workerLastBeat: null, workerRunning: false };
   return pg.pgUpdateStatus(SOURCES);
 }

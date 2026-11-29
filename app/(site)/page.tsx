@@ -5,7 +5,7 @@ import { fmtDate } from "@/lib/format";
 import { brand } from "@/lib/config/brand";
 
 /** Re-render at most every 5 minutes so counts track the dataset. */
-export const revalidate = 300;
+// Rendered per request when a database is configured (see lib/data/repository.ts live()).
 
 export default async function Dashboard() {
   const [s, news, legal] = await Promise.all([dashboardStats(), listArticles(), listLegal()]);
