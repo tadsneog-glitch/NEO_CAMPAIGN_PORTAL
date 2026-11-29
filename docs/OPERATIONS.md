@@ -18,13 +18,13 @@
 
 ## Environment on the worker host
 ```
-DATABASE_URL=postgres://…            # direct or session-pooler connection (port 5432), not the transaction pooler
+DATABASE_URL=postgres://…            # Supabase Session pooler string (port 5432), not the transaction pooler
 CONGRESS_API_KEY=…                   # from api.congress.gov/sign-up
 # optional
 CONGRESS_REQUESTS_PER_HOUR=4500
 CONGRESS_RUN_BUDGET=1500
 ```
-pg-boss needs a session connection. With Supabase, use the direct connection string or the session pooler, not port 6543.
+pg-boss needs a session connection. On Render use the Supabase Session pooler (IPv4). The direct host is IPv6-only without the IPv4 add-on. Never use port 6543.
 
 ## Hosting (chosen: Render; not deployed yet)
 - The worker is the `neo-campaign-portal-worker` background worker in `render.yaml`. Setup steps are in docs/DEPLOYMENT.md §5.
