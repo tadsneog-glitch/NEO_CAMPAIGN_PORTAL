@@ -18,3 +18,24 @@
 **Next**
 - Step 3: SQL migrations (entities from the spec, RLS), Supabase Auth, profile completion, photo upload, saved searches and bookmarks, admin role bootstrap.
 - Step 4: NLRB connector plus admin CSV import, worker and scheduler, reconciliation, audited record recomputation.
+
+## 2026-11-29 — NLRB Election Results connector
+**Done and tested**
+- Verified the real export format from an owner-supplied file (35,589 rows). Its contract and profile are in `docs/SOURCES/nlrb-election-results.md`.
+- Connector `ingestion/connectors/nlrb/electionResultsCsv.ts`:
+  - Strict schema-drift check.
+  - Multi-line CSV parsing.
+  - Raw values kept next to normalized ones.
+  - Stable row-hash IDs, so re-running an import doesn't create duplicates.
+  - Exact duplicates removed; conflicting duplicates flagged.
+  - Reruns and runoffs supersede earlier tallies.
+  - Conservative certified-outcome classification, with a review queue and reasons.
+  - Union local/parent derived from names and marked unverified, merged only through an approved alias map, with a duplicate-candidate report.
+- 10 new tests (33 total). A dry run on the full file completes, and its counts are in the source doc.
+
+**Findings that need owner awareness**
+- The export has no certification date, no attorney/firm data and no proposed unit size. Lawyer records need another source.
+- 259 likely duplicate union-name pairs, such as several Teamsters variants. Union records shouldn't be published until an admin reviews aliases.
+
+**Next**
+- Step 3: database tables (results with audit history, organization aliases, review items), then the admin CSV import (preview, then commit) using this connector.

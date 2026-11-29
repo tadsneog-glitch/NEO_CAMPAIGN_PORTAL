@@ -106,7 +106,9 @@ export type ResultType =
   | "withdrawn"
   | "dismissed"
   | "settled"
-  | "pending";
+  | "pending"
+  /** Source signals conflict or are ambiguous; held for editorial review, never counted. */
+  | "needs_review";
 
 /** One recorded outcome. Many records may exist per canonical election; latest non-superseded wins. */
 export interface ElectionResult {

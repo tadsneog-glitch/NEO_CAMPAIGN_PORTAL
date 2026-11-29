@@ -18,6 +18,7 @@ export default function MethodologyPage() {
       <section className="card" id="records">
         <h2>How annual records are calculated</h2>
         <ul>
+          <li><strong>Date used for NLRB election exports:</strong> the NLRB election export has no certification-date column, so the case closing date on a certification-type closing is used in its place. Results are counted as certified only when the official closing reason, the certified-union field and the vote tally agree. Anything else is held for review and not counted.</li>
           <li><strong>Default basis:</strong> certified RC election outcomes with a <em>certification date</em> in the selected calendar year, using America/New_York time. Prior years can be selected. A fiscal-year view will be clearly labeled if it is added.</li>
           <li><strong>Union win</strong> = that union is certified as representative. <strong>Union loss</strong> = a certified result in which that union was not selected, including multi-union ballots that another union won. Local and parent records are kept separate, and a parent is counted once per election.</li>
           <li><strong>Employer win</strong> = certified &ldquo;no representative&rdquo; result. <strong>Employer loss</strong> = certified union representation. Closing a case is not a win.</li>

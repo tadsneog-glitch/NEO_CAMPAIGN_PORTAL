@@ -12,6 +12,12 @@ export const SOURCES: SourceHealth[] = [
     setupPath: "Connector awaits a verified sample export to confirm columns. Until then, staff can use the admin CSV import.",
   },
   {
+    id: "nlrb-election-results", name: "NLRB Election Results CSV (advanced search export)", url: "https://www.nlrb.gov/advanced-search",
+    state: "inactive_not_built", lastAttemptedAt: null, lastSucceededAt: null, dataAsOf: null, cadence: "Goal: nightly (manual import until automated download is verified)",
+    coverage: "Election tallies and closing reasons from 1994 onward. No certification-date column (closing date is used and disclosed). No counsel data. Parser and classification are built and tested; not deployed and not loaded.",
+    setupPath: "Database (step 3) and admin CSV import needed to load it. See docs/SOURCES/nlrb-election-results.md.",
+  },
+  {
     id: "nlrb-recent", name: "NLRB recent activity (last two weeks)", url: "https://www.nlrb.gov/last-two-weeks-activity",
     state: "inactive_not_built", lastAttemptedAt: null, lastSucceededAt: null, dataAsOf: null, cadence: "Goal: every 60 min",
     coverage: "Discovery feed for new filings, tallies and certifications.", setupPath: null,
