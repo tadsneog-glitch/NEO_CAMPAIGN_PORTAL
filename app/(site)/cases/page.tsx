@@ -6,6 +6,7 @@ import { COLUMNS, CounselCell, CounselRecordCell, EmployeesCell, EmployerCell, F
 import { Freshness, StatusBadge } from "@/components/common";
 import { BASIS_LABEL, currentRecordYear } from "@/lib/records/methodology";
 import { fmtDate } from "@/lib/format";
+import { SaveSearchForm } from "@/components/MemberControls";
 
 export const metadata: Metadata = { title: "Active Cases", description: "Searchable NLRB representation and unfair labor practice cases with eight key identifiers." };
 
@@ -140,7 +141,7 @@ export default async function CasesPage(props: PageProps<"/cases">) {
           <Pager q={q} page={page.page} pages={page.pages} />
         </>
       )}
-      <p className="no-print"><a className="btn secondary" href={`/api/cases.csv${qs ? `?${qs}` : ""}`}>Download these results (CSV)</a></p>
+      <div className="row no-print"><a className="btn secondary" href={`/api/cases.csv${qs ? `?${qs}` : ""}`}>Download these results (CSV)</a><SaveSearchForm query={qs} /></div>
     </div>
   );
 }

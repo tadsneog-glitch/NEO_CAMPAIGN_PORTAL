@@ -1,7 +1,7 @@
 # Source contract: NLRB "Election Results" CSV export
 
 **Origin:** nlrb.gov Advanced Search → Election Results → Download (owner-supplied file, downloaded 2026-11-29 03:33 ET).
-**Connector:** `ingestion/connectors/nlrb/electionResultsCsv.ts`. **Dry run:** `npx tsx scripts/nlrb-elections-report.ts <file.csv> [year]`.
+**Connector:** `ingestion/connectors/nlrb/electionResultsCsv.ts`. **Dry run:** `npx tsx scripts/nlrb-elections-report.mts <file.csv> [year]`.
 
 ## Columns (exactly 31; any change aborts the import as schema drift)
 Region, Case Number, Case Name, Status, Date Filed, Date Closed, Reason Closed, City, States & Territories, Unit ID,

@@ -6,6 +6,7 @@ import { parseCaseQuery, toSearchParams } from "@/lib/data/query";
 import { CounselCell, CounselRecordCell, EmployeesCell, EmployerCell, FiledCell, LocationCell, UnionCell, UnionRecordCell } from "@/components/CaseCells";
 import { Freshness, StatusBadge } from "@/components/common";
 import { ShareTools } from "@/components/ShareTools";
+import { BookmarkButton } from "@/components/MemberControls";
 import { absUrl } from "@/lib/config/site";
 import { CASE_TYPE_NAMES, fmtCount, fmtDate, fmtDateTime } from "@/lib/format";
 import { BASIS_LABEL } from "@/lib/records/methodology";
@@ -46,7 +47,7 @@ export default async function CasePage(props: PageProps<"/cases/[caseNumber]">) 
           Case {c.caseNumber} ·{" "}
           {c.sourceUrl ? <a href={c.sourceUrl} rel="noopener">Official NLRB case page</a> : <span>No official source link{c.isDemo ? " (demo case)" : ""}</span>}
         </p>
-        <ShareTools url={absUrl(`/cases/${c.caseNumber}`)} title={title} />
+        <div className="row"><ShareTools url={absUrl(`/cases/${c.caseNumber}`)} title={title} /><BookmarkButton itemType="case" itemId={c.caseNumber} /></div>
       </header>
 
       <section className="card" aria-labelledby="overview">

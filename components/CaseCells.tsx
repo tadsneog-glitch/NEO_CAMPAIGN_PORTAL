@@ -34,6 +34,7 @@ export function UnionCell({ r }: { r: CaseRow }) {
         <span key={i} style={{ display: "block", marginBottom: ".25rem" }}>
           {u.local?.name ?? <span className="na">Local not reported</span>}
           <span className="cell-sub">Parent: {u.parent?.name ?? "not reported"}</span>
+          {!u.verified && <span className="cell-sub">Identity from source name text, not yet reviewed</span>}
         </span>
       ))}
     </>
@@ -54,6 +55,9 @@ export function EmployeesCell({ r }: { r: CaseRow }) {
         <span>{fmtCount(units[0].proposedCount)}</span>
       )}
       <span className="cell-sub">Proposed unit, {units[0].countSource ?? "source n/a"}{units[0].countAsOf ? `, as of ${fmtDate(units[0].countAsOf)}` : ""}</span>
+      {units.some((u) => u.eligibleVoters !== null) && (
+        <span className="cell-sub">Eligible voters at tally: {units.map((u) => fmtCount(u.eligibleVoters)).join(" / ")} (a different measure)</span>
+      )}
     </>
   );
 }

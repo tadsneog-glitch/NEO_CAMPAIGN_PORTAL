@@ -157,3 +157,15 @@ table.cases tbody tr:hover { background: #F8FAFC; }
 
 /* The case list can use the full viewport width on large screens. */
 main:has(.wide) .container { max-width: 1560px; }
+
+/* Forms */
+.form-narrow { max-width: 460px; }
+.check { display: flex; gap: .5rem; align-items: flex-start; font-weight: 400; color: var(--ink); margin-top: .35rem; }
+.check input { margin-top: .3rem; }
+.field-error { display: block; color: var(--crimson); font-size: .85rem; margin-top: .25rem; }
+input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--crimson); }
+fieldset { border: 0; padding: 0; margin: 0; }
+legend { font-family: var(--font-head); color: var(--navy); font-weight: 600; margin-bottom: .5rem; }
+.btn.danger { background: var(--crimson); border-color: var(--crimson); }
+.btn.danger:hover { background: #6d0601; }
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }

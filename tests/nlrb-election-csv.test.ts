@@ -72,11 +72,12 @@ describe("NLRB election results connector", () => {
 
   it("derives local/parent from union names and marks them unverified", () => {
     const u = unionFromName("International Brotherhood of Teamsters (IBT), Local 135");
-    expect(u.local?.name).toBe("INTERNATIONAL BROTHERHOOD OF TEAMSTERS (IBT), LOCAL 135");
-    expect(u.parent?.name).toBe("INTERNATIONAL BROTHERHOOD OF TEAMSTERS (IBT)");
+    expect(u.local?.name).toBe("International Brotherhood of Teamsters (IBT), Local 135");
+    expect(u.parent?.name).toBe("International Brotherhood of Teamsters (IBT)");
+    expect(u.parent?.id).toBe(unionFromName("INTERNATIONAL BROTHERHOOD OF TEAMSTERS (IBT), LOCAL 9").parent?.id);
     expect(u.verified).toBe(false);
     const p = unionFromName("Workers United, AFL-CIO");
-    expect([p.local, p.parent?.name]).toEqual([null, "WORKERS UNITED"]);
+    expect([p.local, p.parent?.name]).toEqual([null, "Workers United"]);
   });
 
   it("parses quoted multi-line unit descriptions", () => {
@@ -87,7 +88,7 @@ describe("NLRB election results connector", () => {
 
 describe("union identity", () => {
   it("strips leading punctuation when the local comes first", () => {
-    expect(unionFromName("Teamsters Local 727, International Brotherhood of Teamsters").parent?.name).toBe("TEAMSTERS, INTERNATIONAL BROTHERHOOD OF TEAMSTERS");
+    expect(unionFromName("Teamsters Local 727, International Brotherhood of Teamsters").parent?.name).toBe("Teamsters, International Brotherhood of Teamsters");
   });
   it("merges only through approved aliases", () => {
     const aliases = { "TEAMSTERS": "INTERNATIONAL BROTHERHOOD OF TEAMSTERS" };

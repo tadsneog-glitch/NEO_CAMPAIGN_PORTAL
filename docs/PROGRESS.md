@@ -39,3 +39,22 @@
 
 **Next**
 - Step 3: database tables (results with audit history, organization aliases, review items), then the admin CSV import (preview, then commit) using this connector.
+
+## 2026-11-29 — Step 3: database, accounts, admin
+**Done and tested locally** (Postgres 16 with a stand-in for Supabase's auth and storage schemas; no Supabase project exists yet)
+- Migrations `db/migrations/0001–0004`: every entity in the spec, foreign keys, raw source values kept, indexes. Row-level security splits the data into public read models, private member data (owner-only) and staff data (editor/admin). The database computes whether a profile is complete. Profile photos go in a private storage bucket with owner-only policies. `scripts/migrate.mts` records applied migrations.
+- The election import job writes to Postgres. It takes a lock so two imports can't overlap, and it aborts on empty files or schema drift, so a bad file can't overwrite the last good data. Large volume drops are held for an admin to confirm. Replaying a file adds nothing. Nothing is deleted because it's absent from a file. Editor corrections are locked against source refreshes. It writes an audit trail and recomputes cached records. Real file: 35,589 rows in about 15 s; replay inserts 0.
+- The public site reads from Postgres whenever `DATABASE_URL` is set: SQL filtering, sorting and paging, plus cached records. Verified with real NLRB data (303 open RC cases, 33,195 total cases).
+- Accounts built on Supabase Auth:
+  - sign-up with email verification, sign-in, sign-out, and password reset
+  - the required profile, enforced by the database
+  - optional photo upload: content checks, a pixel-count limit, re-encoding to WebP, EXIF stripped, a thumbnail made, replaced files cleaned up
+  - preferences (alerts and marketing are separate and opt-in), saved searches, bookmarks, data export, and account deletion (files first, then the user, with all rows cascading)
+  - TOTP two-factor, required for admins
+- Admin workspace (server-side role checks, audited): source health and runs, CSV preview → import, the review queue (held elections and union-name merges), reprocessing after merges, recomputing records, case corrections that lock fields, and correction reports.
+- Public correction-report form with a honeypot, a minimum fill time, rate limiting and a hashed client key.
+- Tests: 62 passing, including 17 against real Postgres: RLS isolation between members, no self-granting of roles, editors can't see profiles, owner-only photo storage, import idempotency, failure safety and the lock. Typecheck, lint and build pass.
+
+**Not tested (needs a real Supabase project):** actual email delivery and verification links, real sign-in sessions, TOTP enrollment, storage uploads and the account-deletion API.
+
+**Next (step 4):** NLRB case-search connector (needs a sample export), scheduled worker, Congress.gov connector (needs an API key), and the counsel data source.

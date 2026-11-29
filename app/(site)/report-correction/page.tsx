@@ -1,13 +1,10 @@
 import type { Metadata } from "next";
 import { brand } from "@/lib/config/brand";
+import { hasDatabase } from "@/lib/db/client";
+import { CorrectionReportForm } from "@/components/CorrectionReportForm";
 
 export const metadata: Metadata = { title: "Report a correction", robots: { index: false } };
 
-/**
- * Interim correction route. The database-backed form with spam protection
- * (rate limit + honeypot + review queue) replaces the email fallback once
- * persistence is configured.
- */
 export default async function ReportCorrection(props: PageProps<"/report-correction">) {
   const sp = await props.searchParams;
   const raw = typeof sp.item === "string" ? sp.item : "";
@@ -18,8 +15,12 @@ export default async function ReportCorrection(props: PageProps<"/report-correct
       <h1>Report a correction</h1>
       <p>Tell us what is wrong and include a link to an official source if you have one. Editors review each report. Corrections are logged and keep their source history.</p>
       {item && <p>Item: <code>{item}</code></p>}
-      <p className="notice warn">The online form will be added once the database is connected. Until then, please email the editors.</p>
-      <p><a className="btn" href={`mailto:${brand.contact.email}?subject=${subject}`}>Email a correction</a></p>
+      {hasDatabase() && item ? <CorrectionReportForm item={item} /> : (
+        <>
+          {!item && <p className="notice warn">Open this form from the &ldquo;Report a correction&rdquo; link on a case, news or legislation page so the report is linked to it.</p>}
+          <p><a className="btn" href={`mailto:${brand.contact.email}?subject=${subject}`}>Email a correction</a></p>
+        </>
+      )}
     </div>
   );
 }

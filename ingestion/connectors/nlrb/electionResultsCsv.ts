@@ -118,11 +118,12 @@ export function slug(s: string): string {
  * the name is treated as the parent-level organization. Always unverified.
  */
 export function unionFromName(name: string, aliases: AliasMap = {}): UnionParty {
-  const full = normName(name).replace(AFFIL, "").trim();
+  // Display keeps the source's casing; identity (id) uses the normalized form.
+  const full = name.normalize("NFKC").replace(/\s+/g, " ").replace(/\s*,\s*/g, ", ").trim().replace(/[.,;\s]+$/, "").replace(AFFIL, "").trim();
   const m = LOCAL.exec(full);
   const org = (n: string, kind: Organization["kind"]): Organization => {
     const canonical = aliases[normName(n)] ?? n; // only admin-approved aliases merge identities
-    return { id: `nlrb-union:${slug(canonical)}`, name: canonical, kind };
+    return { id: `nlrb-union:${slug(canonical)}`, name: canonical === n ? n : canonical, kind };
   };
   if (m) {
     const parentName = full.replace(m[0], "").replace(/\(\s*\)/g, "").replace(/^[\s,-]+|[\s,-]+$/g, "").replace(/\s{2,}/g, " ").trim();

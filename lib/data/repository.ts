@@ -9,9 +9,13 @@ import { ARTICLES, CASES, ELECTIONS, LEGAL_ITEMS } from "@/lib/data/fixtures";
 import { CaseQuery, compareNullable, matchesFilters, SortKey } from "@/lib/data/query";
 import { coversElection, counselRecord, currentRecordYear, RecordSummary, unionRecord } from "@/lib/records/methodology";
 
+import { hasDatabase } from "@/lib/db/client";
+import * as pg from "@/lib/data/pgRepository";
+
 export type DataMode = "demo" | "database";
+/** "database" whenever DATABASE_URL is set; fixtures are only served without one. */
 export function dataMode(): DataMode {
-  return "demo"; // switches to "database" once DATABASE_URL-backed repository is wired (see docs/PROGRESS.md)
+  return hasDatabase() ? "database" : "demo";
 }
 
 export interface CaseRow {
@@ -61,6 +65,7 @@ function sortValue(r: CaseRow, key: SortKey): string | number | null {
 export interface CasePage { rows: CaseRow[]; total: number; page: number; pageSize: number; pages: number; year: number; asOf: string | null }
 
 export async function listCases(q: CaseQuery): Promise<CasePage> {
+  if (hasDatabase()) return pg.pgListCases(q);
   const year = q.year ?? currentRecordYear();
   const map = casesByNumber();
   const rows = CASES.filter((c) => matchesFilters(c, q)).map((c) => buildRow(c, year, ELECTIONS, map));
@@ -72,6 +77,7 @@ export async function listCases(q: CaseQuery): Promise<CasePage> {
 }
 
 export async function getCase(caseNumber: string, year?: number) {
+  if (hasDatabase()) return pg.pgGetCase(caseNumber, year);
   const c = CASES.find((x) => x.caseNumber === caseNumber);
   if (!c) return null;
   const y = year ?? currentRecordYear();
@@ -83,9 +89,9 @@ export async function getCase(caseNumber: string, year?: number) {
   return { row, results, unionCounsel, employerCounselHistory, related, year: y, counselAtElection: (d: string | null) => employerCounselHistory.filter((a) => coversElection(a, d)) };
 }
 
-export async function allCaseNumbers(): Promise<string[]> { return CASES.map((c) => c.caseNumber); }
 
 export async function dashboardStats() {
+  if (hasDatabase()) return pg.pgDashboardStats();
   const open = CASES.filter((c) => c.status === "open");
   const today = new Date().toISOString().slice(0, 10);
   return {
@@ -101,20 +107,23 @@ export async function dashboardStats() {
 }
 
 export async function listArticles(search = "", category?: string): Promise<Article[]> {
+  if (hasDatabase()) return pg.pgListArticles(search, category);
   const s = search.toLowerCase();
   return ARTICLES.filter((a) => (!category || a.category === category) && (!s || `${a.title} ${a.summary}`.toLowerCase().includes(s)))
     .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
 }
-export async function getArticle(id: string) { return ARTICLES.find((a) => a.id === id) ?? null; }
+export async function getArticle(id: string) { if (hasDatabase()) return pg.pgGetArticle(id); return ARTICLES.find((a) => a.id === id) ?? null; }
 
 export async function listLegal(search = "", kind?: string, jurisdiction?: string): Promise<LegalItem[]> {
+  if (hasDatabase()) return pg.pgListLegal(search, kind, jurisdiction);
   const s = search.toLowerCase();
   return LEGAL_ITEMS.filter((l) => (!kind || l.kind === kind) && (!jurisdiction || l.jurisdiction === jurisdiction)
     && (!s || `${l.officialId} ${l.title} ${l.subjects.join(" ")}`.toLowerCase().includes(s)));
 }
-export async function getLegal(id: string) { return LEGAL_ITEMS.find((l) => l.id === id) ?? null; }
+export async function getLegal(id: string) { if (hasDatabase()) return pg.pgGetLegal(id); return LEGAL_ITEMS.find((l) => l.id === id) ?? null; }
 
 export async function recordDrilldown(kind: "local" | "parent" | "attorney" | "firm", id: string, year: number): Promise<RecordSummary | null> {
+  if (hasDatabase()) return pg.pgRecordDrilldown(kind, id, year);
   const map = casesByNumber();
   if (kind === "local" || kind === "parent") {
     const u = CASES.flatMap((c) => c.unions).find((u) => (kind === "local" ? u.local?.id : u.parent?.id) === id);

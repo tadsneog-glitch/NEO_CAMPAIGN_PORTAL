@@ -1,14 +1,14 @@
 /**
  * Dry-run an NLRB Election Results CSV through the connector and print a
  * reconciliation report plus the top union records for a year. Writes nothing.
- *   npx tsx scripts/nlrb-elections-report.ts <file.csv> [year]
+ *   npx tsx scripts/nlrb-elections-report.mts <file.csv> [year]
  */
 import { readFileSync } from "node:fs";
 import { aliasCandidates, normalize } from "@/ingestion/connectors/nlrb/electionResultsCsv";
 import { unionRecord, formatRecord } from "@/lib/records/methodology";
 
 const [file, yearArg] = process.argv.slice(2);
-if (!file) { console.error("usage: tsx scripts/nlrb-elections-report.ts <file.csv> [year]"); process.exit(2); }
+if (!file) { console.error("usage: tsx scripts/nlrb-elections-report.mts <file.csv> [year]"); process.exit(2); }
 const year = Number(yearArg ?? new Date().getFullYear());
 const { elections, report } = normalize(readFileSync(file, "utf8"));
 console.log(JSON.stringify(report, null, 2));
