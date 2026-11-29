@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { SOURCES } from "@/lib/data/sources";
+import { dataMode, updateStatus } from "@/lib/data/repository";
 import { fmtDateTime } from "@/lib/format";
 import { brand } from "@/lib/config/brand";
 
@@ -10,7 +10,9 @@ const STATE_LABEL: Record<string, string> = {
   degraded: "Degraded", failing: "Failing",
 };
 
-export default function MethodologyPage() {
+export default async function MethodologyPage() {
+  const { sources, workerLastBeat, workerRunning } = await updateStatus();
+  const demo = dataMode() === "demo";
   return (
     <div className="stack">
       <h1>Methodology &amp; Sources</h1>
@@ -42,12 +44,18 @@ export default function MethodologyPage() {
 
       <section className="card" id="sources">
         <h2>Source &amp; connector status</h2>
-        <p className="notice warn">No connector is deployed yet. The portal is showing fictional development data. Nothing here is a claim of live or complete coverage.</p>
+        {demo ? (
+          <p className="notice warn">No connector is deployed yet. The portal is showing fictional development data. Nothing here is a claim of live or complete coverage.</p>
+        ) : workerRunning ? (
+          <p className="notice" role="status">Scheduled updates are running (update worker last checked in {fmtDateTime(workerLastBeat)}). Data is shown as last verified at the times below; upstream sources publish on their own schedules.</p>
+        ) : (
+          <p className="notice warn" role="status">Scheduled updates are not running{workerLastBeat ? ` (update worker last checked in ${fmtDateTime(workerLastBeat)})` : ""}. Data is shown as last verified at the times below.</p>
+        )}
         <div className="table-wrap">
           <table className="cases" style={{ minWidth: 760 }}>
             <thead><tr><th scope="col">Source</th><th scope="col">State</th><th scope="col">Last attempted / succeeded</th><th scope="col">Cadence goal</th><th scope="col">Coverage &amp; setup</th></tr></thead>
             <tbody>
-              {SOURCES.map((s) => (
+              {sources.map((s) => (
                 <tr key={s.id}>
                   <td>{s.url ? <a href={s.url} rel="noopener">{s.name}</a> : s.name}</td>
                   <td><span className={`badge ${s.state === "active" ? "open" : "unknown"}`}>{STATE_LABEL[s.state]}</span></td>

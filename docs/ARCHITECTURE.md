@@ -3,7 +3,7 @@
 ## Stack (chosen 2026-11-29)
 - **Next.js 16.4 (App Router, Turbopack) + React 19.3 + TypeScript.** Server-rendered public pages; filters live in the URL, so back navigation and sharing keep them.
 - **PostgreSQL via Supabase** (planned, step 3) for the database, Auth (email/password, verification, reset, admin MFA) and Storage (profile photos), with row-level security on private tables. Supabase is chosen for portability: the database is plain Postgres and can be moved.
-- **Background worker** (planned, step 4): a separate Node process using a Postgres-backed job queue (for example pg-boss), deployed on a host that keeps it running (Railway, Render or Fly.io). Vercel Cron alone is not durable enough for hourly ingestion with checkpoints and locks.
+- **Background worker** (built in step 4; not deployed): `npm run worker`, a separate Node process on pg-boss 12 (Postgres-backed queue and cron, schema `pgboss`). It runs singleton queues, retries with backoff and jitter, keeps dead-letter queues, uses DST-aware America/New_York schedules from `job_schedules`, and writes heartbeats. It must run on a host that keeps it alive (Railway, Render or Fly.io). Vercel Cron alone is not durable enough. See docs/OPERATIONS.md.
 - **Fonts** are self-hosted with @fontsource (Montserrat, Open Sans), so no third-party font requests are made.
 
 ## Data flow

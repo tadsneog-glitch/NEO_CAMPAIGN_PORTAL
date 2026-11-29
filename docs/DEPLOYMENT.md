@@ -33,7 +33,7 @@ See `.env.example`. `SUPABASE_SERVICE_ROLE_KEY` and `DATABASE_URL` are server-on
 
 ## 5. Hosting (not yet chosen; needs owner decision)
 - Web app: Vercel (Hobby is free for non-commercial use; Pro is about $20/user/month) or any Node 22 host.
-- Scheduled worker (step 4): Railway, Render or Fly.io, from about $5–10/month.
+- Scheduled worker (`npm run worker`, built): Railway, Render or Fly.io, from about $5–10/month. Needs `DATABASE_URL` (session connection, not the transaction pooler) and `CONGRESS_API_KEY`. See docs/OPERATIONS.md.
 - Rate limiting is in-memory per instance. With more than one instance, move it to Postgres or Redis.
 
 ## 6. Backups & recovery

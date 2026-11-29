@@ -21,6 +21,12 @@ DATABASE_URL=postgres://localhost/neo_dev npx tsx scripts/migrate.mts --with-loc
 DATABASE_URL=postgres://localhost/neo_dev npx tsx scripts/import-election-results.mts <nlrb-election-results.csv>
 ```
 
+## Scheduled updates (background worker)
+```bash
+DATABASE_URL=... CONGRESS_API_KEY=... npm run worker                         # long-running; see docs/OPERATIONS.md
+DATABASE_URL=... CONGRESS_API_KEY=... npm run job -- congress-bills --budget 200   # one run, in-process
+```
+
 ## Checks
 ```bash
 npm run check        # typecheck + lint + unit tests
@@ -37,6 +43,9 @@ npm run build        # production build
 | `lib/config/brand.ts` | Company identity, contact details, colors (single source) |
 | `lib/records/methodology.ts` | Win/loss record calculation (pure, tested) |
 | `lib/data/` | Query parsing, repository, demo fixtures, source register |
+| `ingestion/connectors/congress/` | Congress.gov client (rate limit, retries, URL allowlist) and bill normalization |
+| `ingestion/jobs/` | Import, sync and reconciliation jobs (locks, checkpoints, audit) |
+| `jobs/` | Background worker and job registry (pg-boss) |
 | `db/migrations/` | SQL schema, RLS policies, storage policies, indexes |
 | `ingestion/` | Source connectors and import/reprocess jobs |
 | `app/(site)/account`, `app/(site)/admin` | Member accounts and staff workspace |
