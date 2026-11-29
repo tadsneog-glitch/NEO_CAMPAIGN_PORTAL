@@ -4,11 +4,13 @@
  * --with-local-shim applies db/test/supabase_shim.sql first (plain Postgres only, never Supabase).
  */
 import postgres from "postgres";
+import { describeDatabaseUrl, formatDbUrlDescription } from "../lib/db/describeUrl";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const url = process.env.DATABASE_URL;
 if (!url) { console.error("DATABASE_URL is required"); process.exit(2); }
+console.log(formatDbUrlDescription(describeDatabaseUrl(url)));
 const sql = postgres(url, { max: 1, onnotice: () => {} });
 const root = path.resolve(import.meta.dirname, "..");
 
