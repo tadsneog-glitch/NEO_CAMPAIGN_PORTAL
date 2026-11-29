@@ -1,0 +1,44 @@
+# Render Blueprint: website + background worker. Supabase hosts Postgres, Auth and Storage.
+# Secrets are marked `sync: false`: Render asks for them in the dashboard when the
+# Blueprint is first applied. They are never stored in this file.
+# No `plan` is set, so Render uses its smallest always-on paid instance (0.5 CPU / 512 MB).
+# Free instances are not used: workers have no free tier, and free web services sleep when idle.
+services:
+  - type: web
+    name: neo-campaign-portal
+    runtime: node
+    region: ohio            # keep the Supabase project in the same area (AWS us-east-2, Ohio)
+    branch: main
+    buildCommand: npm ci && npm run build
+    preDeployCommand: npm run db:migrate
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL                 # Supabase "Session pooler" connection string (port 5432)
+        sync: false
+      - key: NEXT_PUBLIC_SITE_URL         # e.g. https://neo-campaign-portal.onrender.com, or the custom domain
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: RATE_LIMIT_SALT
+        generateValue: true
+      - key: EMBED_ALLOWED_ORIGINS
+        value: https://www.neoconsultinggroup.org https://neoconsultinggroup.org
+
+  - type: worker
+    name: neo-campaign-portal-worker
+    runtime: node
+    region: ohio
+    branch: main
+    buildCommand: npm ci
+    preDeployCommand: npm run db:migrate   # safe alongside the web service: migrations take a lock
+    startCommand: npm run worker
+    envVars:
+      - key: DATABASE_URL                 # same Session pooler string as the web service
+        sync: false
+      - key: CONGRESS_API_KEY
+        sync: false

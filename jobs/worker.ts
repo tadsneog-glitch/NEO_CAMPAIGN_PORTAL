@@ -74,7 +74,7 @@ export async function startWorker(opts: { databaseUrl: string; heartbeatMs?: num
     workerId, active: active.map((j) => j.name), inactive,
     stop: async () => {
       clearInterval(hb); clearInterval(sr);
-      await boss.stop({ graceful: true, timeout: 30_000 });
+      await boss.stop({ graceful: true, timeout: 20_000 }); // within the host's SIGTERM→SIGKILL window
       await sql`delete from worker_heartbeats where worker_id = ${workerId}`;
       await sql.end();
       log("worker.stopped", { workerId });

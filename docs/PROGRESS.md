@@ -97,3 +97,11 @@
 - Deploy the worker and run the Congress bootstrap.
 - Federal Register / eCFR connectors (verify endpoints first).
 - NLRB case-search connector once a sample export exists.
+
+## 2026-11-29 — Hosting decision: Render for website and worker
+- `render.yaml` Blueprint: a web service (build, pre-deploy migrate, start, `/api/health`) and a background worker in Ohio, both on the smallest always-on paid instance (about $14/month total; confirm current pricing).
+- New `/api/health` endpoint. It returns 200 with the database state; tested with the database up and down.
+- Migrations take an advisory lock, so the web and worker pre-deploy steps can run concurrently (tested on a fresh database).
+- Node 22 pinned (`.node-version`, `engines`). `tsx` moved to runtime dependencies for the worker. Worker shutdown fits Render's SIGTERM window.
+- **Owner actions:** merge this branch into `main`, create the Supabase project (Ohio, Session pooler string), apply the Blueprint and enter its secrets, then run the Congress bootstrap. Steps are in docs/DEPLOYMENT.md §5.
+- **Not done:** no Render or Supabase account exists from this environment, so nothing is deployed. The Render settings above were checked through web search only (render.com couldn't be opened here).

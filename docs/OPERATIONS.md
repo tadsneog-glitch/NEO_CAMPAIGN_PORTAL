@@ -26,14 +26,12 @@ CONGRESS_RUN_BUDGET=1500
 ```
 pg-boss needs a session connection. With Supabase, use the direct connection string or the session pooler, not port 6543.
 
-## Hosting options (owner decision; nothing is deployed)
-Any host that keeps one Node 22 process alive and restarts it on crash will work:
-- Railway, Render "Background Worker", or Fly.io machines: about $5–10/month.
-- A small VPS with systemd (`Restart=always`) also works.
-
-Vercel Cron alone is not enough, because the worker must run continuously. Run **one** worker instance. More are safe (singleton queues plus advisory locks), but they add nothing.
-
-Start command: `npm ci && npm run db:migrate && npm run worker`. On SIGTERM the worker stops gracefully and removes its heartbeat.
+## Hosting (chosen: Render; not deployed yet)
+- The worker is the `neo-campaign-portal-worker` background worker in `render.yaml`. Setup steps are in docs/DEPLOYMENT.md §5.
+- Run **one** worker instance. More are safe (singleton queues plus advisory locks), but they add nothing.
+- On SIGTERM the worker stops gracefully within 20 s and removes its heartbeat.
+- Logs are on Render's **Logs** tab: one JSON line per event, with no personal data or secrets.
+- For one-off commands such as the bootstrap or `npm run job`, use the worker's **Shell** tab.
 
 ## Manual operations
 - **Run a job once in-process:**
