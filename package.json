@@ -11,7 +11,9 @@
     "typecheck": "next typegen && tsc --noEmit",
     "check": "npm run typecheck && npm run lint && npm test",
     "test:db": "TEST_DATABASE_ADMIN_URL=${TEST_DATABASE_ADMIN_URL:-postgres://postgres@localhost:54329/postgres} vitest run tests/db",
-    "db:migrate": "tsx scripts/migrate.mts"
+    "db:migrate": "tsx scripts/migrate.mts",
+    "worker": "tsx scripts/worker.mts",
+    "job": "tsx scripts/run-job.mts"
   },
   "dependencies": {
     "@fontsource/montserrat": "^5.3.0",
@@ -20,11 +22,13 @@
     "@supabase/supabase-js": "^2.119.2",
     "csv-parse": "^7.0.3",
     "next": "16.4.6",
+    "pg-boss": "^12.40.0",
     "postgres": "^4.1.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "^0.0.1",
     "sharp": "^0.35.6",
+    "tsx": "^4.23.15",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -34,8 +38,10 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
-    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.12 <23"
   }
 }

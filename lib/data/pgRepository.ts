@@ -247,3 +247,17 @@ export async function pgRecordDrilldown(kind: string, id: string, year: number):
   const [o] = await db()<Row[]>`select name from organizations where id = ${id}`;
   return o ? emptySummary(id, o.name as string, year) : null;
 }
+
+export async function pgUpdateStatus(base: import("@/lib/domain/types").SourceHealth[]) {
+  const sql = db();
+  const rows = await sql<Row[]>`select id, state, last_attempted_at, last_succeeded_at, data_as_of from sources`;
+  const [hb] = await sql<{ last: Date | null; live: boolean }[]>`
+    select max(last_beat_at) as last, coalesce(bool_or(last_beat_at > now() - interval '5 minutes'), false) as live from worker_heartbeats`;
+  const byId = new Map(rows.map((r) => [r.id as string, r]));
+  const sources = base.map((s) => {
+    const r = byId.get(s.id);
+    return r ? { ...s, state: r.state as typeof s.state, lastAttemptedAt: iso(r.last_attempted_at), lastSucceededAt: iso(r.last_succeeded_at), dataAsOf: iso(r.data_as_of) } : s;
+  });
+  const last = hb?.last ?? null;
+  return { sources, workerLastBeat: last ? last.toISOString() : null, workerRunning: hb?.live ?? false };
+}

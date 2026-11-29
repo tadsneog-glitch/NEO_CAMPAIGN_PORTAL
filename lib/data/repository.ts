@@ -141,3 +141,18 @@ function latestVerified(cs: NlrbCase[]): string | null {
   return cs.map((c) => c.sourceVerifiedAt).filter(Boolean).sort().at(-1) ?? null;
 }
 function daysBetween(a: string, b: string) { return (Date.parse(b) - Date.parse(a)) / 86_400_000; }
+
+export interface UpdateStatus {
+  sources: import("@/lib/domain/types").SourceHealth[];
+  /** Most recent worker heartbeat, or null if no worker has ever checked in. */
+  workerLastBeat: string | null;
+  /** True only if a worker checked in within the last 5 minutes. */
+  workerRunning: boolean;
+}
+
+/** Source register overlaid with the database's recorded states and times (never invented). */
+export async function updateStatus(): Promise<UpdateStatus> {
+  const { SOURCES } = await import("@/lib/data/sources");
+  if (!hasDatabase()) return { sources: SOURCES, workerLastBeat: null, workerRunning: false };
+  return pg.pgUpdateStatus(SOURCES);
+}

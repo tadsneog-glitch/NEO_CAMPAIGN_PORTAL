@@ -13,6 +13,8 @@ const sql = postgres(url, { max: 1, onnotice: () => {} });
 const root = path.resolve(import.meta.dirname, "..");
 
 if (process.argv.includes("--with-local-shim")) await sql.unsafe(readFileSync(path.join(root, "db/test/supabase_shim.sql"), "utf8"));
+// Web and worker deploys may migrate at the same time: serialize them.
+await sql`select pg_advisory_lock(72610000)`;
 await sql`create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())`;
 const done = new Set((await sql<{ name: string }[]>`select name from schema_migrations`).map((r) => r.name));
 for (const f of readdirSync(path.join(root, "db/migrations")).filter((f) => f.endsWith(".sql")).sort()) {
@@ -23,4 +25,5 @@ for (const f of readdirSync(path.join(root, "db/migrations")).filter((f) => f.en
   });
   console.log(`applied ${f}`);
 }
+await sql`select pg_advisory_unlock(72610000)`;
 await sql.end();

@@ -58,3 +58,50 @@
 **Not tested (needs a real Supabase project):** actual email delivery and verification links, real sign-in sessions, TOTP enrollment, storage uploads and the account-deletion API.
 
 **Next (step 4):** NLRB case-search connector (needs a sample export), scheduled worker, Congress.gov connector (needs an API key), and the counsel data source.
+
+## 2026-11-29 — Step 4 (part 1): Congress.gov connector and scheduled-update worker
+**Done and tested**
+- **Congress.gov key verified live.** The first saved key was rejected (`403 API_KEY_INVALID`). After the owner re-saved it, `GET /v3/bill/119` returned 200, showing 20,228 bills and a 20,000 requests/hour limit for this key. Response shapes, the `Labor and Employment` policy area (H.R. 20 / S. 852) and the `laws` array (H.R. 1 → Public Law 119-21) were confirmed against live responses. Contract: `docs/SOURCES/congress-api.md`.
+- **Connector** (`ingestion/connectors/congress/`):
+  - Client: header key, an allowlist that blocks requests to other hosts (SSRF), a client-side hourly rate limit, a per-run request budget, timeouts, and retries on 429/5xx with backoff, jitter and Retry-After.
+  - Normalizer: validates responses with zod, so missing fields fail the run as schema drift.
+  - Official identifiers and congress.gov links.
+  - Law status only from the official `laws` field.
+  - Text versions limited to congress.gov URLs.
+  - Relevance: policy area publishes automatically; keyword-only matches stay unpublished and go to review.
+- **Sync job** (`ingestion/jobs/syncCongressBills.ts`):
+  - Per-Congress checkpoints with overlapping windows and page overlap.
+  - Idempotent upserts; editor-locked fields are honoured.
+  - An audit event when source facts change.
+  - Bills are never deleted or unpublished because they are absent.
+  - A failed page or schema drift keeps the earlier data and the checkpoint; an empty bootstrap is refused.
+  - Overlapping runs are prevented with an advisory lock.
+- **Live smoke run** (budget 120) against the real API into a local database: 119 bills validated with no drift, a clean budget stop, and a resumable checkpoint. None of those 119 earliest-updated bills was labor-related, so the local database holds no published bills yet.
+- **Worker** (`jobs/`, `npm run worker`, pg-boss 12):
+  - `congress-bills` every 6 h and `nightly-reconcile` at 03:17, both America/New_York, held in the admin-tunable `job_schedules` table.
+  - Singleton queues, retries with backoff and jitter, dead-letter queues, heartbeats.
+  - Jobs that can't run (missing key, connector not built) are reported, never simulated.
+  - Verified locally: a CLI-started worker ran `nightly-reconcile` from its cron schedule with no browser, and SIGTERM stopped it gracefully.
+- **Nightly reconcile:** marks stalled runs failed, marks stale sources `degraded`, recomputes record statistics.
+- **Pages:**
+  - Admin has a "Scheduled jobs" panel: worker liveness, schedules, inactive reasons, and "Run now", which queues the job and is audited.
+  - Methodology shows the source states recorded in the database, and says "Scheduled updates are running" only when a worker heartbeat is under 5 minutes old.
+- Migration `0005_scheduled_updates.sql`. Tests: 92 passing (33 against real Postgres), including 14 connector unit tests, 13 sync tests and 3 worker tests. Typecheck, lint and build pass.
+
+**Not done / blockers**
+- Nothing is deployed. There's no worker host, no Supabase project, and no production `CONGRESS_API_KEY` on a server. The owner must choose a worker host (see docs/OPERATIONS.md).
+- Full bootstrap not run: about 40k detail requests for the 119th and 118th Congresses. Run the one-time bootstrap commands in docs/SOURCES/congress-api.md on the worker host.
+- NLRB case-search connector still needs a sample export. News/social connectors have no credentials. Counsel data source still open. These jobs are listed as "Not built" in Admin.
+
+**Next**
+- Deploy the worker and run the Congress bootstrap.
+- Federal Register / eCFR connectors (verify endpoints first).
+- NLRB case-search connector once a sample export exists.
+
+## 2026-11-29 — Hosting decision: Render for website and worker
+- `render.yaml` Blueprint: a web service (build, pre-deploy migrate, start, `/api/health`) and a background worker in Ohio, both on the smallest always-on paid instance (about $14/month total; confirm current pricing).
+- New `/api/health` endpoint. It returns 200 with the database state; tested with the database up and down.
+- Migrations take an advisory lock, so the web and worker pre-deploy steps can run concurrently (tested on a fresh database).
+- Node 22 pinned (`.node-version`, `engines`). `tsx` moved to runtime dependencies for the worker. Worker shutdown fits Render's SIGTERM window.
+- **Owner actions:** merge this branch into `main`, create the Supabase project (Ohio, Session pooler string), apply the Blueprint and enter its secrets, then run the Congress bootstrap. Steps are in docs/DEPLOYMENT.md §5.
+- **Not done:** no Render or Supabase account exists from this environment, so nothing is deployed. The Render settings above were checked through web search only (render.com couldn't be opened here).

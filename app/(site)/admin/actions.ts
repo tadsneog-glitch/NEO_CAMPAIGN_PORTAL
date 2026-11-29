@@ -92,3 +92,16 @@ export async function markReport(f: FormData) {
   await audit(u.id, `report.${status}`, `correction_report:${id}`, {});
   revalidatePath("/admin/reports");
 }
+
+/** Queue a one-off run of a scheduled job; the background worker executes it (no long work in the request). */
+export async function runJobNow(f: FormData) {
+  const u = await requireStaff();
+  const { jobByName } = await import("@/jobs/registry");
+  const { enqueueManualRun } = await import("@/jobs/worker");
+  const name = String(f.get("job") ?? "");
+  const job = jobByName(name);
+  if (!job || job.inactiveReason()) redirect(`/admin?queued=unavailable`);
+  const id = await enqueueManualRun(process.env.DATABASE_URL!, name, u.id);
+  await audit(u.id, "job.run_now", `job:${name}`, { queuedJobId: id });
+  redirect(`/admin?queued=${id ? "ok" : "duplicate"}`);
+}
