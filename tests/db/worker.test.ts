@@ -18,10 +18,10 @@ describe.skipIf(!ADMIN_URL)("background worker (pg-boss)", () => {
 
   it("starts, reports inactive jobs honestly, registers DST-aware schedules and heartbeats", async () => {
     w = await startWorker({ databaseUrl: url, log: () => {} });
-    expect(w.active).toEqual(["nightly-reconcile"]);
+    expect(w.active).toEqual(["nightly-reconcile", "import-election-file", "recompute-records", "reprocess-elections"]);
     expect(w.inactive).toEqual([{ name: "congress-bills", reason: "CONGRESS_API_KEY is not set" }]);
     const [hb] = await sql`select worker_id, jobs from worker_heartbeats`;
-    expect(hb.jobs).toEqual(["nightly-reconcile"]);
+    expect(hb.jobs).toEqual(w.active);
     const boss = new PgBoss({ connectionString: url, schema: "pgboss", supervise: false, schedule: false, migrate: false, max: 1 });
     await boss.start();
     const s = await boss.getSchedules();

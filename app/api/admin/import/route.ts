@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getSessionUser, isAdmin, isStaff } from "@/lib/auth/session";
 import { sameOrigin } from "@/lib/auth/sameOrigin";
 import { db } from "@/lib/db/client";
-import { importElectionResults, ImportLockedError, previewImport } from "@/ingestion/jobs/importElectionResults";
+import { fileSha256, ImportLockedError, previewImport, SOURCE_ID } from "@/ingestion/jobs/importElectionResults";
+import { enqueueManualRun } from "@/jobs/worker";
 
 export const maxDuration = 300;
 const MAX_BYTES = 120 * 1024 * 1024; // NLRB caps exports at 100,000 rows
@@ -20,10 +21,15 @@ export async function POST(req: Request) {
   const text = await file.text();
   try {
     if (form!.get("mode") === "commit") {
-      const preview = await previewImport(db(), text);
-      if (preview.fileSha256 !== form!.get("sha256")) return NextResponse.json({ error: "Preview this exact file before importing it." }, { status: 409 });
-      const r = await importElectionResults(db(), text, { triggeredBy: u!.id, allowVolumeDrop: form!.get("allowVolumeDrop") === "on" });
-      return NextResponse.json({ result: { ...r, report: r.report } });
+      // Same check as re-running the preview, without parsing the file twice.
+      if (fileSha256(text) !== form!.get("sha256")) return NextResponse.json({ error: "Preview this exact file before importing it." }, { status: 409 });
+      // The import itself runs on the background worker: parsing and writing 35k+ rows
+      // plus the records recalculation exceeded the web instance's 512 MB.
+      const [up] = await db()<{ id: number }[]>`insert into import_uploads (source_id, file_sha256, content, allow_volume_drop, uploaded_by)
+        values (${SOURCE_ID}, ${fileSha256(text)}, ${text}, ${form!.get("allowVolumeDrop") === "on"}, ${u!.id}) returning id`;
+      const jobId = await enqueueManualRun(process.env.DATABASE_URL!, "import-election-file", u!.id, { uploadId: up.id }, { unique: true });
+      await db()`insert into audit_events (actor, action, target, detail) values (${u!.id}, 'import.queued', ${`import_upload:${up.id}`}, ${db().json({ jobId })})`;
+      return NextResponse.json({ result: { status: "queued", uploadId: up.id } });
     }
     return NextResponse.json({ preview: await previewImport(db(), text) });
   } catch (e) {

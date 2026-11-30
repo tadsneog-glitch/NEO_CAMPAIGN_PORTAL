@@ -36,7 +36,7 @@ export async function startWorker(opts: { databaseUrl: string; heartbeatMs?: num
       const t = Date.now();
       log("job.start", { job: j.name, id: job.id, kind });
       try {
-        const out = await j.run({ sql, jobId: job.id, kind });
+        const out = await j.run({ sql, jobId: job.id, kind, data: job.data ?? {} });
         log("job.done", { job: j.name, id: job.id, ms: Date.now() - t });
         return out;
       } catch (e) {
@@ -94,9 +94,11 @@ export async function ensureQueues(boss: PgBoss, j: JobDef) {
 }
 
 /** Enqueue a one-off run (admin "Run now"). Uses a non-supervising client; the worker executes it. */
-export async function enqueueManualRun(databaseUrl: string, name: string, actor: string): Promise<string | null> {
+export async function enqueueManualRun(databaseUrl: string, name: string, actor: string, data: Record<string, unknown> = {}, opts: { unique?: boolean } = {}): Promise<string | null> {
   const boss = new PgBoss({ connectionString: databaseUrl, schema: "pgboss", supervise: false, schedule: false, migrate: false, max: 1 });
   await boss.start();
-  try { return await boss.send(name, { manual: true, actor }, { singletonKey: "manual", singletonSeconds: 300 }); }
-  finally { await boss.stop({ graceful: false }); }
+  try {
+    // "Run now" clicks within 5 minutes collapse into one job; uploads are always distinct.
+    return await boss.send(name, { manual: true, actor, ...data }, opts.unique ? {} : { singletonKey: "manual", singletonSeconds: 300 });
+  } finally { await boss.stop({ graceful: false }); }
 }

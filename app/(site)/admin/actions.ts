@@ -5,8 +5,6 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db/client";
 import { requireStaff } from "@/lib/auth/session";
 import { normName } from "@/ingestion/connectors/nlrb/electionResultsCsv";
-import { recomputeAggregates } from "@/ingestion/jobs/importElectionResults";
-import { reprocessStoredResults } from "@/ingestion/jobs/reprocess";
 
 async function audit(actor: string, action: string, target: string, detail: unknown) {
   await db()`insert into audit_events (actor, action, target, detail) values (${actor}, ${action}, ${target}, ${db().json(detail as never)})`;
@@ -41,18 +39,22 @@ export async function approveAlias(f: FormData) {
   revalidatePath("/admin/review");
 }
 
+// Reprocess and recompute load every stored result; they run on the background
+// worker (queued here) because they exceed the web instance's memory.
 export async function reprocess() {
   const u = await requireStaff();
-  const r = await reprocessStoredResults(db(), u.id);
-  await audit(u.id, "reprocess", "election_results", { status: r.status, runId: r.runId });
-  redirect(`/admin?reprocessed=${r.status}`);
+  const { enqueueManualRun } = await import("@/jobs/worker");
+  const id = await enqueueManualRun(process.env.DATABASE_URL!, "reprocess-elections", u.id);
+  await audit(u.id, "reprocess.queued", "election_results", { queuedJobId: id });
+  redirect(`/admin?queued=${id ? "ok" : "duplicate"}`);
 }
 
 export async function recompute() {
   const u = await requireStaff();
-  const n = await recomputeAggregates(db());
-  await audit(u.id, "recompute", "record_aggregates", { aggregates: n });
-  redirect("/admin?recomputed=1");
+  const { enqueueManualRun } = await import("@/jobs/worker");
+  const id = await enqueueManualRun(process.env.DATABASE_URL!, "recompute-records", u.id);
+  await audit(u.id, "recompute.queued", "record_aggregates", { queuedJobId: id });
+  redirect(`/admin?queued=${id ? "ok" : "duplicate"}`);
 }
 
 const CORRECTABLE = { name: "text", status: "case_status", employer_legal_name: "text", employer_dba: "text", closed_date: "date", summary: "text" } as const;

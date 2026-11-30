@@ -5,15 +5,15 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "node --max-old-space-size=320 node_modules/next/dist/bin/next start",
     "lint": "eslint",
     "test": "vitest run",
     "typecheck": "next typegen && tsc --noEmit",
     "check": "npm run typecheck && npm run lint && npm test",
     "test:db": "TEST_DATABASE_ADMIN_URL=${TEST_DATABASE_ADMIN_URL:-postgres://postgres@localhost:54329/postgres} vitest run tests/db",
     "db:migrate": "tsx scripts/migrate.mts",
-    "worker": "tsx scripts/worker.mts",
-    "job": "tsx scripts/run-job.mts"
+    "worker": "node --max-old-space-size=256 --import tsx scripts/worker.mts",
+    "job": "node --max-old-space-size=256 --import tsx scripts/run-job.mts"
   },
   "dependencies": {
     "@fontsource/montserrat": "^5.3.0",
