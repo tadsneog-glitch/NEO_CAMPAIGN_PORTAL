@@ -28,7 +28,7 @@ export function ImportForm() {
   return (
     <div className="stack">
       <div className="card stack">
-        <div><label htmlFor="csv">CSV file</label><input id="csv" type="file" accept=".csv,text/csv" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setPreview(null); setResult(null); }} /></div>
+        <div><label htmlFor="csv">CSV file</label><small className="muted" id="csv-hint">NLRB downloads may have no .csv ending; choose the file anyway. Its columns are checked before anything is written.</small><input id="csv" type="file" aria-describedby="csv-hint" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setPreview(null); setResult(null); }} /></div>
         <div className="row"><button className="btn" type="button" disabled={!file || busy} onClick={() => send("preview")}>{busy && !preview ? "Reading…" : "Preview"}</button></div>
         <p role="status" aria-live="polite">{busy ? "Working… large files can take a minute." : ""}</p>
         {error && <p className="notice warn" role="alert">{error}</p>}
