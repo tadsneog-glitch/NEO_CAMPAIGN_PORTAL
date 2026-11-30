@@ -173,6 +173,36 @@ describe.skipIf(!ADMIN_URL)("Congress.gov bill sync", () => {
     expect(cp.cursor.deferred.length).toBe(26);
   });
 
+  it("fetches with bounded concurrency and checkpoints every batch within a page", async () => {
+    await sql`delete from connector_checkpoints where partition = '119'`; // fresh window, independent of earlier tests
+    const many = Array.from({ length: 120 }, (_, i) => fakeBill(7000 + i, { updateDate: `2026-11-30T05:${String(Math.floor(i / 2)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}Z` }));
+    const f = congressFake([...bills, ...many]);
+    let inFlight = 0, maxInFlight = 0;
+    const client = new CongressClient({ apiKey: "t", sleep: noSleep, budget: 1 + 60, fetch: async (u, i) => {
+      inFlight++; maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      try { return await f.fetch(u, i); } finally { inFlight--; }
+    } });
+    const r = await syncCongressBills(sql, { client, congresses: [119], now: new Date("2026-11-30T06:30:00Z") });
+    expect(r.status).toBe("partial");
+    expect(maxInFlight).toBeGreaterThan(1);
+    expect(maxInFlight).toBeLessThanOrEqual(5);
+    // The budget ran out inside the first 250-bill page: the finished prefix was still saved.
+    const [cp] = await sql`select cursor from connector_checkpoints where partition = '119'`;
+    expect(cp.cursor.offset).toBeGreaterThan(0);
+    expect(cp.cursor.offset).toBeLessThan(250);
+    expect(cp.cursor.offset).toBe(r.partitions[0].seen);
+  });
+
+  it("drops a deferred bill that no longer exists at the source instead of failing every run", async () => {
+    await sql`update connector_checkpoints set cursor = jsonb_set(cursor, '{deferred}', '["bill/119/hr/99999"]') where partition = '119'`;
+    const r = await run(bills, { now: new Date("2026-11-30T07:30:00Z") }).out;
+    expect(r.status).not.toBe("failed");
+    expect(r.partitions[0].warnings.join(" ")).toMatch(/Dropped deferred bill\/119\/hr\/99999/);
+    const [cp] = await sql`select cursor from connector_checkpoints where partition = '119'`;
+    expect(cp.cursor.deferred ?? []).not.toContain("bill/119/hr/99999");
+  });
+
   it("refuses an empty bootstrap", async () => {
     const r = await syncCongressBills(sql, { client: new CongressClient({ apiKey: "t", fetch: congressFake([]).fetch, sleep: noSleep }), congresses: [118], now: NOW });
     expect(r.status).toBe("failed");
