@@ -28,6 +28,17 @@ export const SOURCE_ID = "congress-api";
 const LOCK_KEY = 72_610_002;
 const PAGE_SIZE = 250;
 const PAGE_OVERLAP = 10;
+const BATCH_SIZE = 25;
+const FETCH_CONCURRENCY = 5;
+
+/** Run fn over items with at most `limit` in flight; results keep input order. */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const lane = async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i]); } };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
+  return out;
+}
 const OVERLAP_MS = 2 * 3_600_000;
 
 /** Bills skipped after repeated transient errors are retried first on the next run. */
@@ -179,6 +190,11 @@ async function syncPartition(sql: postgres.Sql, client: CongressClient, congress
         try { recovered.push(await fetchBill(client, apiPath, idFromApiPath(apiPath), now)); }
         catch (e) {
           if (e instanceof BudgetExhaustedError) { still.push(...deferred.slice(deferred.indexOf(apiPath))); break; }
+          if (e instanceof CongressApiError && e.status === 404) {
+            // Gone or renumbered at the source: stop retrying it (the listing will surface any replacement).
+            rep.warnings.push(`Dropped deferred ${apiPath}: no longer found at Congress.gov (404).`);
+            continue;
+          }
           if (!isTransient(e)) throw e;
           still.push(apiPath);
         }
@@ -206,38 +222,48 @@ async function syncPartition(sql: postgres.Sql, client: CongressClient, congress
         rep.warnings.push(`Listed count changed during paging: ${rep.listed} → ${page.pagination.count}`);
       }
 
-      const fetched: Fetched[] = [];
-      // Items are processed in list order; `processed` counts the finished prefix
-      // so a budget stop mid-page still commits (and checkpoints) that prefix.
-      // A bill failing transiently after retries is deferred (retried next run)
-      // instead of failing the whole run; too many deferrals still fail it.
+      // Bills are fetched BATCH_SIZE at a time with up to FETCH_CONCURRENCY requests in
+      // flight (Congress.gov can take 10+ s per request), and each batch is committed with
+      // the checkpoint, so a slow source or an interrupted job loses at most one batch.
+      // Outcomes are consumed in list order: `processed` counts the finished prefix, so a
+      // budget stop or failure commits exactly the bills before it. A bill failing
+      // transiently after retries is deferred (retried next run) instead of failing the run.
       let processed = 0, exhausted: BudgetExhaustedError | null = null, failure: unknown = null;
-      for (const item of page.bills) {
-        const key = billKey(item.congress, item.type, item.number);
-        if (done.has(key.id)) { processed++; continue; }
-        try {
-          fetched.push(await fetchBill(client, key.apiPath, key.id, now));
-          rep.seen++; rep.detailFetched++;
-          processed++;
-        } catch (e) {
-          if (e instanceof BudgetExhaustedError) { exhausted = e; break; }
-          if (isTransient(e)) {
-            try { defer(key.apiPath, e); processed++; continue; }
+      const pageDone = (next: number) => page.bills.length === 0 || !page.pagination.next || next >= page.pagination.count;
+      if (page.bills.length === 0) {
+        await saveCursor(sql, congress, { from: cursor.from, to: cursor.to, offset: 0, completedThrough: cursor.to, deferred }, runId);
+      }
+      for (let b = 0; b < page.bills.length && !exhausted && !failure; b += BATCH_SIZE) {
+        const keys = page.bills.slice(b, b + BATCH_SIZE).map((item) => billKey(item.congress, item.type, item.number));
+        type Outcome = { skip: true } | { ok: Fetched } | { err: unknown };
+        const outcomes = await mapLimit(keys, FETCH_CONCURRENCY, async (key): Promise<Outcome> => {
+          if (done.has(key.id)) return { skip: true };
+          try { return { ok: await fetchBill(client, key.apiPath, key.id, now) }; }
+          catch (err) { return { err }; }
+        });
+        const fetched: Fetched[] = [];
+        for (let i = 0; i < keys.length; i++) {
+          const o = outcomes[i];
+          if ("skip" in o) { processed++; continue; }
+          if ("ok" in o) { fetched.push(o.ok); rep.seen++; rep.detailFetched++; processed++; continue; }
+          if (o.err instanceof BudgetExhaustedError) { exhausted = o.err; break; }
+          if (isTransient(o.err)) {
+            try { defer(keys[i].apiPath, o.err); processed++; continue; }
             catch (tooMany) { failure = tooMany; break; }
           }
-          failure = e; break;
+          failure = o.err; break;
         }
+        const lastBatch = b + BATCH_SIZE >= page.bills.length;
+        await sql.begin(async (tx) => {
+          await writeFetched(tx, fetched, rep, runId, now, done);
+          const next = offset + processed;
+          const finished = lastBatch && !exhausted && !failure && pageDone(offset + page.bills.length);
+          // Never move the cursor backwards past already-committed work.
+          await saveCursor(tx, congress, finished
+            ? { from: cursor.from, to: cursor.to, offset: 0, completedThrough: cursor.to, deferred }
+            : { ...cursor, offset: Math.max(next, cursor.offset), deferred }, runId);
+        });
       }
-
-      await sql.begin(async (tx) => {
-        await writeFetched(tx, fetched, rep, runId, now, done);
-        const next = offset + processed;
-        const finished = !exhausted && !failure && (page.bills.length === 0 || !page.pagination.next || next >= page.pagination.count);
-        // Never move the cursor backwards past already-committed work.
-        await saveCursor(tx, congress, finished
-          ? { from: cursor.from, to: cursor.to, offset: 0, completedThrough: cursor.to, deferred }
-          : { ...cursor, offset: Math.max(next, cursor.offset), deferred }, runId);
-      });
       if (failure) throw failure;
       if (exhausted) throw exhausted;
 
