@@ -5,6 +5,7 @@ import { csv, lost, won } from "../support/nlrbCsv";
 import { EXPECTED_COLUMNS } from "@/ingestion/connectors/nlrb/electionResultsCsv";
 import { fileSha256, importElectionResults, ImportLockedError, previewImport } from "@/ingestion/jobs/importElectionResults";
 import { importUploaded } from "@/jobs/registry";
+import { acquireLease } from "@/ingestion/jobs/lease";
 
 describe.skipIf(!ADMIN_URL)("election results import job", () => {
   let sql: postgres.Sql; let drop: () => Promise<void>;
@@ -64,11 +65,9 @@ describe.skipIf(!ADMIN_URL)("election results import job", () => {
   });
 
   it("refuses to run two imports at once", async () => {
-    const holder = await sql.reserve();
-    await holder`select pg_advisory_lock(72610001)`;
+    const other = await acquireLease(sql, "import:nlrb-election-results", { ttlSeconds: 60 });
     await expect(importElectionResults(sql, file)).rejects.toBeInstanceOf(ImportLockedError);
-    await holder`select pg_advisory_unlock(72610001)`;
-    holder.release();
+    await other.release();
   });
 
   it("imports a stored upload on the worker path, clears the file and recomputes records", async () => {

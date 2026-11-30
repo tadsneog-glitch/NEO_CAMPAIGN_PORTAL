@@ -1,6 +1,6 @@
 # Setup & deployment checklist
 
-Nothing is deployed yet. These are the steps once the owner authorizes accounts and costs.
+**Status (2026-11-30):** deployed on Render (website `https://neo-campaign-portal.onrender.com` and background worker) with Supabase (project in us-east-2). Steps 1–5 below are done. The production runbook is docs/OPERATIONS.md. The steps stay here for rebuilding the setup or adding environments.
 
 ## 1. Supabase project (database, auth, storage)
 1. Create a project at supabase.com (Free tier works for development; Pro is about $25/month and adds daily backups). Choose **East US (Ohio)**, the same area as the Render services.

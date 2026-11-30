@@ -15,8 +15,19 @@ const sql = postgres(url, { max: 1, onnotice: () => {} });
 const root = path.resolve(import.meta.dirname, "..");
 
 if (process.argv.includes("--with-local-shim")) await sql.unsafe(readFileSync(path.join(root, "db/test/supabase_shim.sql"), "utf8"));
-// Web and worker deploys may migrate at the same time: serialize them.
-await sql`select pg_advisory_lock(72610000)`;
+// Web and worker deploys may migrate at the same time: serialize them. Wait at most
+// 2 minutes: through a pooler a killed migrator's session can keep the lock, and a
+// deploy should fail with instructions rather than hang.
+let gotLock = false;
+for (let i = 0; i < 60 && !gotLock; i++) {
+  [{ gotLock }] = await sql<{ gotLock: boolean }[]>`select pg_try_advisory_lock(72610000) as "gotLock"`;
+  if (!gotLock) await new Promise((r) => setTimeout(r, 2000));
+}
+if (!gotLock) {
+  console.error("Another migration holds the migration lock (72610000). If none is running, end the stale session: " +
+    "select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and objid = 72610000;  then redeploy.");
+  await sql.end(); process.exit(1);
+}
 await sql`create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())`;
 const done = new Set((await sql<{ name: string }[]>`select name from schema_migrations`).map((r) => r.name));
 for (const f of readdirSync(path.join(root, "db/migrations")).filter((f) => f.endsWith(".sql")).sort()) {

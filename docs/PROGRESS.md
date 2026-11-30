@@ -105,3 +105,47 @@
 - Node 22 pinned (`.node-version`, `engines`). `tsx` moved to runtime dependencies for the worker. Worker shutdown fits Render's SIGTERM window.
 - **Owner actions:** merge this branch into `main`, create the Supabase project (Ohio, Session pooler string), apply the Blueprint and enter its secrets, then run the Congress bootstrap. Steps are in docs/DEPLOYMENT.md §5.
 - **Not done:** no Render or Supabase account exists from this environment, so nothing is deployed. The Render settings above were checked through web search only (render.com couldn't be opened here).
+
+## 2026-11-30 — First production deployment, data load and hardening
+**Deployed and running** (Render: website + worker, Ohio; Supabase: us-east-2)
+- **Owner setup:**
+  - Supabase project, with sign-in URLs, email templates and two-factor configured.
+  - Render Blueprint applied.
+  - Owner account verified, made admin, and two-factor enrolled.
+- **Claude's access:**
+  - a Supabase management token scoped to one project (database read/write, auth config read/write, project/advisor/log read);
+  - a Render API key limited to services, deploys and monitoring, with no access to environment variables.
+  - Both expire after 7 days.
+- **Data loaded:**
+  - NLRB Election Results: 35,547 results, 33,194 cases (291 open RC), 15,085 organizations.
+  - 29,874 union records (local and parent).
+  - About 4,670 review items waiting for an admin.
+- **Congress.gov:**
+  - The scheduled worker has run every 6 h since 2026-11-29.
+  - The 119th Congress bootstrap is running as a one-off Render job (offset 10,569 of 20,228 at 22:40 UTC).
+  - 240 labor bills published so far, 11 keyword matches held for review.
+
+**Production problems found and fixed** (each with tests; PRs #2–#7)
+| Problem (evidence) | Fix |
+| --- | --- |
+| Website build pre-rendered pages from an empty database (`relation "cases" does not exist`) | Database pages render per request (`connection()`) |
+| Unclear `28P01` login failures | Migration prints a password-free `database target:` line. Cause was the unsaved `[YOUR-PASSWORD]` placeholder in Render. |
+| One Congress bill timing out failed whole runs (runs #4, #5) | Bills that keep failing are deferred and retried next run. More than 25 per run fails as an outage; a deferred bill now returning 404 is dropped. |
+| Two-factor page broke on reload (duplicate factor name) | Unverified factors are cleared before enrolling |
+| NLRB file had no `.csv` extension, and uploads over 10 MB were truncated by the proxy body limit (Render log) | No extension filter (contents still schema-checked); `proxyClientMaxBodySize` 120 MB |
+| Website killed for running out of memory at 512 MB during import (Render events) | `Intl.DateTimeFormat` per call leaked more than 1 GB: now one formatter per zone. Import, recompute and reprocess run on the worker (`import_uploads`, migration 0007). Heap caps in the start commands. Measured worker peak about 330 MB for a full import. |
+| `EMAXCONNSESSION`: Supabase session pooler limited to 15 clients | Pools: web 3, worker 3 + pg-boss 3, jobs 3 (docs/OPERATIONS.md) |
+| Congress.gov at 12–17 s per request stalled the bootstrap | 5 concurrent fetches, checkpoint every 25 bills |
+| A cancelled job's pooled session kept its advisory lock for 70 min (ended by hand) | Expiring job leases (migration 0008, `ingestion/jobs/lease.ts`); migrations wait at most 2 min for their lock, then fail with instructions |
+| Security advisor: mutable `search_path` | Migration 0006 |
+
+**Tests:** 110 passing (12 files, including database tests against Postgres 16). Typecheck, lint and production build pass.
+
+**Open items**
+- **Owner:**
+  - Review `/admin/review`, especially union-name merges, before relying on union records.
+  - Optionally enable leaked-password protection in Supabase (may need the Pro plan).
+  - Revoke the Supabase and Render API keys when setup work ends (they also expire on their own).
+- **Congress:** finish the 119th bootstrap, then the 118th (`npm run job -- congress-bills --congress 118 --budget 18000` as a one-off Render job).
+- **Not built:** NLRB case-search connector (needs a sample export), news/social connectors, Federal Register/eCFR/state legislation, counsel (attorney/firm) data source.
+- **Still to measure in production:** Render one-off job memory (Render metrics weren't read), and whether the scheduled worker runs the 03:17 ET nightly reconcile cleanly on the new code.
