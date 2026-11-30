@@ -7,8 +7,10 @@
 import type postgres from "postgres";
 import { syncCongressBills, SyncLockedError } from "@/ingestion/jobs/syncCongressBills";
 import { nightlyReconcile } from "@/ingestion/jobs/nightlyReconcile";
+import { importElectionResults, recomputeAggregates } from "@/ingestion/jobs/importElectionResults";
+import { reprocessStoredResults } from "@/ingestion/jobs/reprocess";
 
-export interface JobContext { sql: postgres.Sql; jobId: string; kind: "scheduled" | "manual" }
+export interface JobContext { sql: postgres.Sql; jobId: string; kind: "scheduled" | "manual"; data?: Record<string, unknown> }
 export interface JobDef {
   name: string;
   description: string;
@@ -45,7 +47,49 @@ export const JOBS: JobDef[] = [
     expireInSeconds: 3600,
     run: async ({ sql }) => nightlyReconcile(sql),
   },
+  // On-demand only (no job_schedules row): heavy work moved off the web instance.
+  {
+    name: "import-election-file",
+    description: "Import an uploaded NLRB Election Results file, then recalculate records",
+    inactiveReason: () => null,
+    expireInSeconds: 3600,
+    run: async ({ sql, data }) => importUploaded(sql, Number(data?.uploadId)),
+  },
+  {
+    name: "recompute-records",
+    description: "Recalculate union and counsel win/loss records from stored election results",
+    inactiveReason: () => null,
+    expireInSeconds: 1800,
+    run: async ({ sql }) => ({ aggregates: await recomputeAggregates(sql) }),
+  },
+  {
+    name: "reprocess-elections",
+    description: "Re-run classification over stored election rows (after approving union aliases), then recalculate records",
+    inactiveReason: () => null,
+    expireInSeconds: 3600,
+    run: async ({ sql }) => {
+      const r = await reprocessStoredResults(sql, null);
+      if (r.status === "failed") throw new Error(r.error ?? "Reprocess failed");
+      return { status: r.status, runId: r.runId };
+    },
+  },
 ];
+
+/** Import a file the web instance stored in import_uploads. The content is deleted once processed. */
+export async function importUploaded(sql: postgres.Sql, uploadId: number) {
+  if (!Number.isInteger(uploadId) || uploadId <= 0) throw new NonRetryable("Missing upload id.");
+  const [u] = await sql<{ content: string; uploaded_by: string | null; allow_volume_drop: boolean; status: string }[]>`
+    update import_uploads set status = 'processing' where id = ${uploadId} and status in ('queued', 'processing')
+    returning content, uploaded_by, allow_volume_drop, status`;
+  if (!u) throw new NonRetryable(`Upload ${uploadId} is not waiting to be imported.`);
+  const r = await importElectionResults(sql, u.content, { triggeredBy: u.uploaded_by, allowVolumeDrop: u.allow_volume_drop, recompute: false });
+  const ok = r.status === "succeeded";
+  // Keep the file only if the import didn't complete (so it can be retried); never keep it once imported.
+  await sql`update import_uploads set status = ${ok ? "done" : "failed"}, run_id = ${r.runId}, error = ${r.error},
+    content = case when ${ok} then '' else content end where id = ${uploadId}`;
+  if (ok) await recomputeAggregates(sql);
+  return { status: r.status, runId: r.runId, inserted: r.inserted, error: r.error };
+}
 
 /** Not yet runnable; listed so the gap is visible rather than silent. */
 export const PLANNED_JOBS = [

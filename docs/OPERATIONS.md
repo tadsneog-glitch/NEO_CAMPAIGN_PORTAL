@@ -67,3 +67,23 @@ Done on 2026-11-29, locally, against Postgres 16 (not on a deployed host):
 - The worker process started from the CLI with no browser and executed `nightly-reconcile` from its cron schedule.
 - The worker tests cover queued execution, schedule registration in America/New_York, honest inactive-job reporting, and heartbeat cleanup.
 - A live `congress-bills` run against the real API (budget 120) validated all response shapes and saved a resumable checkpoint.
+
+## Database connections
+Supabase's **session pooler** limits all clients together to its pool size: 15 on the smallest compute, shown in Supabase under Database → Settings → Connection pooling. Going over gives `EMAXCONNSESSION max clients reached in session mode` (seen in production on 2026-11-30).
+
+| Process | Connections |
+| --- | --- |
+| Website (`DATABASE_POOL_MAX`, default 3) | 3 |
+| Worker: jobs + pg-boss | 3 + 3 |
+| One-off job (`npm run job`) | 3 |
+| Admin "Run now" / import enqueue (short-lived) | 1 |
+| Migration (pre-deploy, short-lived) | 1 |
+
+That's about 14 at most, and around 9–12 normally. A deploy briefly runs the old and new instances side by side, which can overlap for a moment. pg-boss retries in that case. If you add instances or run several one-off jobs at once, raise Supabase's pool size (paid compute) or lower these numbers.
+
+## Memory (512 MB instances)
+Measured on 2026-11-30 with a 35,600-row export:
+- the idle website uses about 145 MB;
+- a worker importing the file and recalculating records peaks at about 330 MB.
+
+Heavy work (imports, record recalculation, reprocess) runs only on the worker; the website just stores the upload and queues the job. The start commands cap the V8 heap (website 320 MB, worker and jobs 256 MB) so garbage is collected before the container limit is reached.

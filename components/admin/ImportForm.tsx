@@ -53,9 +53,9 @@ export function ImportForm() {
       )}
       {result && (
         <section className="card" role="status" aria-labelledby="rs">
-          <h2 id="rs">Import {String(result.status)}</h2>
-          <p>Run #{String(result.runId)} · {Number(result.inserted).toLocaleString()} new rows · {Number(result.unchanged).toLocaleString()} unchanged · {Number(result.reviewItems).toLocaleString()} new review items</p>
-          {result.error ? <p className="notice warn">{String(result.error)}</p> : null}
+          <h2 id="rs">Import queued</h2>
+          <p>The background worker is importing this file (upload #{String(result.uploadId)}), then recalculating win/loss records. This usually takes a few minutes.</p>
+          <p>Follow it under <a href="/admin">Admin → Recent ingestion runs</a>. If no worker is running, it waits until one starts.</p>
         </section>
       )}
     </div>

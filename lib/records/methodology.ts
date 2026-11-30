@@ -38,12 +38,17 @@ export interface RecordSummary {
 export const BASIS_LABEL = (year: number) =>
   `Certified RC election outcomes with a certification date in calendar ${year} (America/New_York)`;
 
+// Intl.DateTimeFormat instances are expensive and hold native (off-heap) memory;
+// creating one per call grew a 35k-result recompute past 1 GB. Reuse one per zone.
+const yearFormatters = new Map<string, Intl.DateTimeFormat>();
+
 /** Calendar year of an ISO timestamp in America/New_York. */
 export function yearInTz(iso: string, tz = RECORD_TZ): number {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) throw new Error(`Invalid date: ${iso}`);
-  const y = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric" }).format(d);
-  return Number(y);
+  let f = yearFormatters.get(tz);
+  if (!f) { f = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric" }); yearFormatters.set(tz, f); }
+  return Number(f.format(d));
 }
 
 /** Current calendar year in America/New_York. */

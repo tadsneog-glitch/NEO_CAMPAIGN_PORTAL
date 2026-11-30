@@ -25,6 +25,12 @@ export interface ImportOptions {
   triggeredBy?: string | null;
   allowVolumeDrop?: boolean;
   now?: Date;
+  /**
+   * Recompute record aggregates in this process (default true). The web route passes
+   * false and queues the recompute on the background worker instead, keeping the
+   * request within the web instance's memory.
+   */
+  recompute?: boolean;
 }
 
 export interface ImportOutcome {
@@ -37,7 +43,11 @@ export interface ImportOutcome {
   reviewItems: number;
   report: ReturnType<typeof normalize>["report"] | null;
   error: string | null;
+  /** True when the caller must arrange the record recompute (recompute: false). */
+  recomputePending?: boolean;
 }
+
+export const fileSha256 = (text: string) => sha256(text);
 
 export class ImportLockedError extends Error {
   constructor() { super("Another import is already running. Try again when it finishes."); }
@@ -114,9 +124,11 @@ export async function importElectionResults(sql: postgres.Sql, text: string, opt
       inserted = await writeElections(tx, elections, runId);
       reviewItems = await writeReviewItems(tx, elections);
     });
-    await recomputeAggregates(sql);
-    await sql`update sources set last_succeeded_at = ${now}, data_as_of = ${now} where id = ${SOURCE_ID}`;
-    return await finish({ status: "succeeded", rowsIn: report.rows, inserted, unchanged: elections.length - inserted, reviewItems, report, error: null });
+    const recompute = opts.recompute !== false;
+    if (recompute) await recomputeAggregates(sql);
+    await sql`update sources set state = 'active', last_succeeded_at = ${now}, data_as_of = ${now} where id = ${SOURCE_ID}`;
+    const out = await finish({ status: "succeeded", rowsIn: report.rows, inserted, unchanged: elections.length - inserted, reviewItems, report, error: null });
+    return recompute ? out : { ...out, recomputePending: true };
   } catch (e) {
     return await finish({ status: "failed", rowsIn: 0, inserted: 0, unchanged: 0, reviewItems: 0, report: null, error: (e as Error).message });
   } finally {

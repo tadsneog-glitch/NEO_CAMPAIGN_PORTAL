@@ -3,7 +3,8 @@ import type postgres from "postgres";
 import { ADMIN_URL, freshDatabase } from "./helpers";
 import { csv, lost, won } from "../support/nlrbCsv";
 import { EXPECTED_COLUMNS } from "@/ingestion/connectors/nlrb/electionResultsCsv";
-import { importElectionResults, ImportLockedError, previewImport } from "@/ingestion/jobs/importElectionResults";
+import { fileSha256, importElectionResults, ImportLockedError, previewImport } from "@/ingestion/jobs/importElectionResults";
+import { importUploaded } from "@/jobs/registry";
 
 describe.skipIf(!ADMIN_URL)("election results import job", () => {
   let sql: postgres.Sql; let drop: () => Promise<void>;
@@ -68,5 +69,18 @@ describe.skipIf(!ADMIN_URL)("election results import job", () => {
     await expect(importElectionResults(sql, file)).rejects.toBeInstanceOf(ImportLockedError);
     await holder`select pg_advisory_unlock(72610001)`;
     holder.release();
+  });
+
+  it("imports a stored upload on the worker path, clears the file and recomputes records", async () => {
+    const f = csv([won(201), won(202), lost(203)]);
+    const [up] = await sql`insert into import_uploads (source_id, file_sha256, content) values ('nlrb-election-results', ${fileSha256(f)}, ${f}) returning id`;
+    await sql`delete from record_aggregates`;
+    const r = await importUploaded(sql, Number(up.id));
+    expect(r.status).toBe("succeeded");
+    const [row] = await sql`select status, content, run_id from import_uploads where id = ${up.id}`;
+    expect(row).toMatchObject({ status: "done", content: "" });
+    expect(row.run_id).not.toBeNull();
+    expect(await count("record_aggregates")).toBeGreaterThan(0);
+    await expect(importUploaded(sql, Number(up.id))).rejects.toThrow(/not waiting/);
   });
 });
