@@ -18,7 +18,12 @@ export function MfaSetup({ next }: { next: string }) {
       const { data } = await sb.auth.mfa.listFactors();
       const verified = data?.totp?.find((f) => f.status === "verified");
       if (verified) { setFactorId(verified.id); return; }
-      const { data: en, error } = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: `NEO portal ${new Date().toISOString().slice(0, 10)}` });
+      // Drop setups that were started but never verified (e.g. after a reload);
+      // otherwise they pile up and a repeated name is rejected by the auth provider.
+      for (const f of data?.all ?? []) {
+        if (f.factor_type === "totp" && f.status === "unverified") await sb.auth.mfa.unenroll({ factorId: f.id });
+      }
+      const { data: en, error } = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: `NEO portal ${new Date().toISOString().replace(/\.\d+Z$/, "Z")}` });
       if (error || !en) { setMsg("Could not start two-factor setup."); return; }
       setFactorId(en.id); setQr(en.totp.qr_code); setSecret(en.totp.secret);
     })();
