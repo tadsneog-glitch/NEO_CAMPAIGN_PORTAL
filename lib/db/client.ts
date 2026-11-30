@@ -15,7 +15,8 @@ export function hasDatabase(): boolean {
 export function db(): postgres.Sql {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set");
   client ??= postgres(process.env.DATABASE_URL, {
-    max: Number(process.env.DATABASE_POOL_MAX ?? 5),
+    // Kept small: Supabase's session pooler limits all clients together (see docs/OPERATIONS.md).
+    max: Number(process.env.DATABASE_POOL_MAX ?? 3),
     idle_timeout: 20,
     prepare: process.env.DATABASE_PREPARE !== "false", // set false behind Supabase's transaction pooler
     onnotice: () => {},

@@ -20,8 +20,11 @@ export interface WorkerHandle { stop: () => Promise<void>; workerId: string; act
 
 export async function startWorker(opts: { databaseUrl: string; heartbeatMs?: number; scheduleRefreshMs?: number; log?: (m: string, d?: object) => void }): Promise<WorkerHandle> {
   const log = opts.log ?? ((m, d) => console.log(JSON.stringify({ t: new Date().toISOString(), msg: m, ...d })));
-  const sql = postgres(opts.databaseUrl, { max: 4, onnotice: () => {}, prepare: process.env.DATABASE_PREPARE !== "false" });
-  const boss = new PgBoss({ connectionString: opts.databaseUrl, schema: "pgboss", application_name: "neo-worker" });
+  // Connection budget: Supabase's session pooler caps ALL clients at its pool size (15 on
+  // the smallest plan). Worker = 3 (jobs; imports hold a lock session + a transaction)
+  // + 3 (pg-boss). See docs/OPERATIONS.md "Database connections".
+  const sql = postgres(opts.databaseUrl, { max: 3, onnotice: () => {}, prepare: process.env.DATABASE_PREPARE !== "false" });
+  const boss = new PgBoss({ connectionString: opts.databaseUrl, schema: "pgboss", application_name: "neo-worker", max: 3 });
   boss.on("error", (e: Error) => log("pgboss.error", { error: e.message }));
   await boss.start();
 

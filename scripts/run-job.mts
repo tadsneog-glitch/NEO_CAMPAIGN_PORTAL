@@ -14,7 +14,7 @@ if (!job || !process.env.DATABASE_URL) {
   console.error(`usage: DATABASE_URL=... tsx scripts/run-job.mts <${JOBS.map((j) => j.name).join("|")}> [--congress N] [--budget N]`);
   process.exit(2);
 }
-const sql = postgres(process.env.DATABASE_URL, { max: 4, onnotice: () => {} });
+const sql = postgres(process.env.DATABASE_URL, { max: 3, onnotice: () => {} }); // lock session + transaction + 1
 let out: unknown;
 if (name === "congress-bills" && (arg("--congress") || arg("--budget"))) {
   out = await syncCongressBills(sql, {
