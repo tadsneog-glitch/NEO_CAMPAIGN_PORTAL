@@ -30,7 +30,14 @@ const PAGE_SIZE = 250;
 const PAGE_OVERLAP = 10;
 const OVERLAP_MS = 2 * 3_600_000;
 
-export interface Cursor { from: string | null; to: string; offset: number; completedThrough: string | null }
+/** Bills skipped after repeated transient errors are retried first on the next run. */
+export const MAX_DEFERRED_PER_RUN = 25;
+
+export interface Cursor {
+  from: string | null; to: string; offset: number; completedThrough: string | null;
+  /** API paths of bills whose fetch failed transiently; retried at the start of the next run. */
+  deferred?: string[];
+}
 
 export interface SyncOptions {
   congresses?: number[];          // default: current and previous Congress
@@ -45,6 +52,7 @@ export interface PartitionReport {
   congress: number; window: { from: string | null; to: string }; listed: number | null; seen: number;
   detailFetched: number; included: number; inserted: number; updated: number; unchanged: number;
   queuedForReview: number; noLongerMatching: number; complete: boolean; warnings: string[];
+  deferred: number; deferredRecovered: number;
 }
 export interface SyncOutcome {
   status: "succeeded" | "failed" | "partial" | "skipped";
@@ -82,8 +90,7 @@ export async function syncCongressBills(sql: postgres.Sql, opts: SyncOptions = {
   let error: string | null = null, status: SyncOutcome["status"] = "succeeded";
   try {
     for (const congress of congresses) {
-      const rep = await syncPartition(sql, client, congress, runId, now);
-      partitions.push(rep);
+      const rep = await syncPartition(sql, client, congress, runId, now, partitions);
       if (!rep.complete) { status = "partial"; break; } // budget exhausted: resume next run
     }
   } catch (e) {
@@ -117,23 +124,75 @@ async function saveCursor(sql: postgres.Sql | postgres.TransactionSql, congress:
     on conflict (source_id, partition) do update set cursor = excluded.cursor, updated_at = now(), updated_by_run = excluded.updated_by_run`;
 }
 
-async function syncPartition(sql: postgres.Sql, client: CongressClient, congress: number, runId: number, now: Date): Promise<PartitionReport> {
+/** Network errors, timeouts, 429 and 5xx: worth retrying later rather than failing the run. */
+const isTransient = (e: unknown) => e instanceof CongressApiError && (e.status === null || e.status === 429 || e.status >= 500);
+
+type Fetched = { n: NormalizedBill; versions: ReturnType<typeof normalizeVersions> } | { notMatching: string };
+
+async function fetchBill(client: CongressClient, apiPath: string, id: string, now: Date): Promise<Fetched> {
+  const detail = parse(BillDetailSchema, await client.get(apiPath), `bill ${apiPath}`).bill;
+  const rel = relevance(detail);
+  if (!rel.include) return { notMatching: id };
+  let versions: ReturnType<typeof normalizeVersions> = [];
+  if ((detail.textVersions?.count ?? 0) > 0) {
+    versions = normalizeVersions(parse(TextVersionsSchema, await client.get(`${apiPath}/text`), `text ${apiPath}`).textVersions);
+  }
+  return { n: normalizeBill(detail, rel, now), versions };
+}
+
+const idFromApiPath = (p: string) => { const [, c, t, n] = p.split("/"); return billKey(Number(c), t, n).id; };
+
+async function syncPartition(sql: postgres.Sql, client: CongressClient, congress: number, runId: number, now: Date, reports: PartitionReport[]): Promise<PartitionReport> {
   const prev = await loadCursor(sql, congress);
   // Resume an unfinished window, or open a new one overlapping the last completed window.
   let cursor: Cursor;
   if (prev && prev.offset > 0) cursor = prev;
   else {
     const from = prev?.completedThrough ? isoSecond(new Date(new Date(prev.completedThrough).getTime() - OVERLAP_MS)) : null;
-    cursor = { from, to: isoSecond(now), offset: 0, completedThrough: prev?.completedThrough ?? null };
+    cursor = { from, to: isoSecond(now), offset: 0, completedThrough: prev?.completedThrough ?? null, deferred: prev?.deferred ?? [] };
   }
   const rep: PartitionReport = {
     congress, window: { from: cursor.from, to: cursor.to }, listed: null, seen: 0, detailFetched: 0, included: 0,
     inserted: 0, updated: 0, unchanged: 0, queuedForReview: 0, noLongerMatching: 0, complete: false, warnings: [],
+    deferred: 0, deferredRecovered: 0,
   };
+  reports.push(rep); // pushed up front so a failed run still reports what it committed
   const done = new Set<string>();
   let offset = Math.max(0, cursor.offset - (cursor.offset > 0 ? PAGE_OVERLAP : 0));
+  let deferred = [...(cursor.deferred ?? [])];
+  let newlyDeferred = 0;
+  const defer = (apiPath: string, e: unknown) => {
+    newlyDeferred++; rep.deferred++;
+    if (!deferred.includes(apiPath)) deferred.push(apiPath);
+    rep.warnings.push(`Deferred ${apiPath} after repeated errors: ${(e as Error).message}`);
+    if (newlyDeferred > MAX_DEFERRED_PER_RUN) {
+      throw new CongressApiError(`More than ${MAX_DEFERRED_PER_RUN} bills failed transiently in one run; treating Congress.gov as unavailable.`, null, "TOO_MANY_DEFERRED");
+    }
+  };
 
   try {
+    // 1. Retry bills deferred by earlier runs.
+    if (deferred.length) {
+      const recovered: Fetched[] = [];
+      const still: string[] = [];
+      for (const apiPath of deferred) {
+        try { recovered.push(await fetchBill(client, apiPath, idFromApiPath(apiPath), now)); }
+        catch (e) {
+          if (e instanceof BudgetExhaustedError) { still.push(...deferred.slice(deferred.indexOf(apiPath))); break; }
+          if (!isTransient(e)) throw e;
+          still.push(apiPath);
+        }
+      }
+      await sql.begin(async (tx) => {
+        await writeFetched(tx, recovered, rep, runId, now, done);
+        cursor = { ...cursor, deferred: still };
+        await saveCursor(tx, congress, { ...(prev ?? cursor), deferred: still }, runId);
+      });
+      rep.deferredRecovered = recovered.length;
+      deferred = still;
+    }
+
+    // 2. Page through the window.
     for (;;) {
       const page = parse(BillListSchema, await client.get(`bill/${congress}`, {
         offset, limit: PAGE_SIZE, sort: "updateDate asc", fromDateTime: cursor.from ?? undefined, toDateTime: cursor.to,
@@ -147,54 +206,39 @@ async function syncPartition(sql: postgres.Sql, client: CongressClient, congress
         rep.warnings.push(`Listed count changed during paging: ${rep.listed} → ${page.pagination.count}`);
       }
 
-      const fetched: { n: NormalizedBill; versions: ReturnType<typeof normalizeVersions> }[] = [];
-      const notMatching: string[] = [];
+      const fetched: Fetched[] = [];
       // Items are processed in list order; `processed` counts the finished prefix
       // so a budget stop mid-page still commits (and checkpoints) that prefix.
-      let processed = 0, exhausted: BudgetExhaustedError | null = null;
+      // A bill failing transiently after retries is deferred (retried next run)
+      // instead of failing the whole run; too many deferrals still fail it.
+      let processed = 0, exhausted: BudgetExhaustedError | null = null, failure: unknown = null;
       for (const item of page.bills) {
         const key = billKey(item.congress, item.type, item.number);
         if (done.has(key.id)) { processed++; continue; }
         try {
-          const detail = parse(BillDetailSchema, await client.get(key.apiPath), `bill ${key.apiPath}`).bill;
-          const rel = relevance(detail);
-          let versions: ReturnType<typeof normalizeVersions> = [];
-          if (rel.include && (detail.textVersions?.count ?? 0) > 0) {
-            versions = normalizeVersions(parse(TextVersionsSchema, await client.get(`${key.apiPath}/text`), `text ${key.apiPath}`).textVersions);
-          }
+          fetched.push(await fetchBill(client, key.apiPath, key.id, now));
           rep.seen++; rep.detailFetched++;
-          if (rel.include) { rep.included++; fetched.push({ n: normalizeBill(detail, rel, now), versions }); }
-          else notMatching.push(key.id);
           processed++;
         } catch (e) {
           if (e instanceof BudgetExhaustedError) { exhausted = e; break; }
-          throw e;
+          if (isTransient(e)) {
+            try { defer(key.apiPath, e); processed++; continue; }
+            catch (tooMany) { failure = tooMany; break; }
+          }
+          failure = e; break;
         }
       }
 
       await sql.begin(async (tx) => {
-        for (const f of fetched) {
-          const r = await upsertBill(tx, f.n, f.versions, runId, now);
-          rep[r.result]++;
-          if (r.queued) rep.queuedForReview++;
-        }
-        if (notMatching.length) {
-          // Previously included bills that no longer match are kept as they are and flagged.
-          const stale = await tx<{ id: string }[]>`select id from legal_items where id = any(${notMatching}) and source_id = ${SOURCE_ID}`;
-          for (const s of stale) {
-            await tx`insert into review_items (kind, ref, reason) values ('legal_item_relevance', ${s.id},
-              'No longer matches the labor relevance rule at the source; kept unchanged pending review') on conflict (kind, ref) do nothing`;
-          }
-          rep.noLongerMatching += stale.length;
-        }
-        for (const id of [...fetched.map((f) => f.n.id), ...notMatching]) done.add(id);
+        await writeFetched(tx, fetched, rep, runId, now, done);
         const next = offset + processed;
-        const finished = !exhausted && (page.bills.length === 0 || !page.pagination.next || next >= page.pagination.count);
+        const finished = !exhausted && !failure && (page.bills.length === 0 || !page.pagination.next || next >= page.pagination.count);
         // Never move the cursor backwards past already-committed work.
         await saveCursor(tx, congress, finished
-          ? { from: cursor.from, to: cursor.to, offset: 0, completedThrough: cursor.to }
-          : { ...cursor, offset: Math.max(next, cursor.offset) }, runId);
+          ? { from: cursor.from, to: cursor.to, offset: 0, completedThrough: cursor.to, deferred }
+          : { ...cursor, offset: Math.max(next, cursor.offset), deferred }, runId);
       });
+      if (failure) throw failure;
       if (exhausted) throw exhausted;
 
       const next = offset + page.bills.length;
@@ -210,6 +254,28 @@ async function syncPartition(sql: postgres.Sql, client: CongressClient, congress
   } catch (e) {
     if (e instanceof BudgetExhaustedError) { rep.warnings.push(e.message + " Resuming next run."); return rep; }
     throw e;
+  }
+}
+
+async function writeFetched(tx: postgres.TransactionSql, items: Fetched[], rep: PartitionReport, runId: number, now: Date, done: Set<string>) {
+  const notMatching: string[] = [];
+  for (const f of items) {
+    if ("notMatching" in f) { notMatching.push(f.notMatching); continue; }
+    rep.included++;
+    const r = await upsertBill(tx, f.n, f.versions, runId, now);
+    rep[r.result]++;
+    if (r.queued) rep.queuedForReview++;
+    done.add(f.n.id);
+  }
+  if (notMatching.length) {
+    // Previously included bills that no longer match are kept as they are and flagged.
+    const stale = await tx<{ id: string }[]>`select id from legal_items where id = any(${notMatching}) and source_id = ${SOURCE_ID}`;
+    for (const s of stale) {
+      await tx`insert into review_items (kind, ref, reason) values ('legal_item_relevance', ${s.id},
+        'No longer matches the labor relevance rule at the source; kept unchanged pending review') on conflict (kind, ref) do nothing`;
+    }
+    rep.noLongerMatching += stale.length;
+    for (const id of notMatching) done.add(id);
   }
 }
 

@@ -140,6 +140,39 @@ describe.skipIf(!ADMIN_URL)("Congress.gov bill sync", () => {
     expect(await n("select count(*)::int n from legal_items where id like 'us-hr-119-3%' and length(id) = 14")).toBe(300);
   });
 
+  it("defers a bill that keeps failing, finishes the run, and recovers it next run", async () => {
+    const extra = [fakeBill(5000, { updateDate: "2026-11-30T00:30:00Z" }), fakeBill(5001, { updateDate: "2026-11-30T00:31:00Z" })];
+    const all = [...bills, ...extra];
+    const flaky = (u: URL) => (u.pathname === "/v3/bill/119/hr/5000" ? { status: 503 } : null);
+    const r1 = await run(all, { now: new Date("2026-11-30T01:30:00Z"), fake: { failOn: flaky } }).out;
+    expect(r1.status).toBe("succeeded");
+    expect(r1.partitions[0].deferred).toBe(1);
+    expect(await n("select count(*)::int n from legal_items where id = 'us-hr-119-5000'")).toBe(0);
+    expect(await n("select count(*)::int n from legal_items where id = 'us-hr-119-5001'")).toBe(1);
+    let [cp] = await sql`select cursor from connector_checkpoints where partition = '119'`;
+    expect(cp.cursor.deferred).toEqual(["bill/119/hr/5000"]);
+    const r2 = await run(all, { now: new Date("2026-11-30T02:30:00Z") }).out;
+    expect(r2.partitions[0].deferredRecovered).toBe(1);
+    expect(await n("select count(*)::int n from legal_items where id = 'us-hr-119-5000'")).toBe(1);
+    [cp] = await sql`select cursor from connector_checkpoints where partition = '119'`;
+    expect(cp.cursor.deferred).toEqual([]);
+  });
+
+  it("fails the run (keeping committed work) when too many bills fail transiently", async () => {
+    const many = Array.from({ length: 40 }, (_, i) => fakeBill(6000 + i, { updateDate: `2026-11-30T03:${String(i).padStart(2, "0")}:00Z` }));
+    const r = await run([...bills, ...many], {
+      now: new Date("2026-11-30T04:00:00Z"),
+      fake: { failOn: (u) => (/\/v3\/bill\/119\/hr\/60[1-3]\d$/.test(u.pathname) ? { status: 500 } : null) },
+    }).out;
+    expect(r.status).toBe("failed");
+    expect(r.error).toMatch(/More than 25/);
+    expect(r.partitions[0].seen).toBeGreaterThan(0); // report survives the failure
+    expect(await n("select count(*)::int n from legal_items where id between 'us-hr-119-6000' and 'us-hr-119-6009'")).toBe(10);
+    const [cp] = await sql`select cursor from connector_checkpoints where partition = '119'`;
+    expect(cp.cursor.offset).toBeGreaterThan(0);
+    expect(cp.cursor.deferred.length).toBe(26);
+  });
+
   it("refuses an empty bootstrap", async () => {
     const r = await syncCongressBills(sql, { client: new CongressClient({ apiKey: "t", fetch: congressFake([]).fetch, sleep: noSleep }), congresses: [118], now: NOW });
     expect(r.status).toBe("failed");
@@ -164,6 +197,7 @@ describe.skipIf(!ADMIN_URL)("Congress.gov bill sync", () => {
   });
 
   it("nightly reconcile marks stalled runs failed and stale sources degraded", async () => {
+    await sql`update sources set state = 'active' where id = 'congress-api'`; // independent of earlier tests
     await sql`insert into ingestion_runs (source_id, kind, status, started_at) values ('congress-api', 'scheduled', 'running', '2026-11-28T00:00:00Z')`;
     const r = await nightlyReconcile(sql, new Date("2026-12-05T00:00:00Z"));
     expect(r.stalledRuns.length).toBe(1);
