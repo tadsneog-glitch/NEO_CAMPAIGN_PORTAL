@@ -21,6 +21,7 @@ import type postgres from "postgres";
 import { acquireLease, LeaseHeldError, type Lease, type LeaseOptions } from "@/ingestion/jobs/lease";
 import { attorneyId, CasePageDriftError, docketKind, firmId, parseCasePage, sideRoles, type ParsedCasePage } from "@/ingestion/connectors/nlrb/casePage";
 import { unionFromName } from "@/ingestion/connectors/nlrb/electionResultsCsv";
+import { mergedFirmTargets, refreshFirmCandidates } from "@/ingestion/jobs/firms";
 
 export const CP_SOURCE_ID = "nlrb-case-pages";
 const LEASE = "sync:nlrb-case-pages";
@@ -96,6 +97,7 @@ export async function syncCasePages(sql: postgres.Sql, opts: CrawlOptions = {}):
   let error: string | null = null;
   try {
     const due = opts.cases ?? await selectDueCases(sql, budget, opts.openRecheckHours ?? 20);
+    const merged = await mergedFirmTargets(sql); // owner-approved firm merges
     for (const [i, n] of due.entries()) {
       if (i > 0) await sleep(delay);
       lease.assertHeld();
@@ -114,7 +116,7 @@ export async function syncCasePages(sql: postgres.Sql, opts: CrawlOptions = {}):
       }
       const page = parseCasePage(body, n); // CasePageDriftError aborts the run (handled below)
       const hash = createHash("sha256").update(JSON.stringify(page)).digest("hex");
-      await sql.begin(async (tx) => { await writePage(tx, page, now(), rep); await tx`
+      await sql.begin(async (tx) => { await writePage(tx, page, now(), rep, merged); await tx`
         insert into case_page_checks (case_number, last_checked_at, last_http_status, page_hash, consecutive_failures, last_error)
         values (${n}, now(), 200, ${hash}, 0, null)
         on conflict (case_number) do update set last_checked_at = now(), last_http_status = 200, page_hash = excluded.page_hash,
@@ -128,14 +130,17 @@ export async function syncCasePages(sql: postgres.Sql, opts: CrawlOptions = {}):
     const ok = !error;
     await sql`update ingestion_runs set status = ${ok ? "succeeded" : "failed"}, finished_at = now(), rows_in = ${rep.checked}, inserted = ${rep.newCounsel},
       updated = ${rep.ok}, review_count = 0, report = ${sql.json(rep as never)}, error = ${error} where id = ${runId}`;
-    if (ok) await sql`update sources set state = 'active', last_succeeded_at = now(), data_as_of = now() where id = ${CP_SOURCE_ID}`;
+    if (ok) {
+      await sql`update sources set state = 'active', last_succeeded_at = now(), data_as_of = now() where id = ${CP_SOURCE_ID}`;
+      await refreshFirmCandidates(sql).catch(() => 0); // suggestions only; never fails the crawl
+    }
     else await sql`update sources set state = 'failing' where id = ${CP_SOURCE_ID}`;
     await lease.release();
   }
   return { status: error ? "failed" : "succeeded", runId, report: rep, error };
 }
 
-async function writePage(tx: postgres.TransactionSql, page: ParsedCasePage, now: Date, rep: CrawlReport) {
+async function writePage(tx: postgres.TransactionSql, page: ParsedCasePage, now: Date, rep: CrawlReport, merged: Map<string, { id: string; name: string }> = new Map()) {
   const n = page.caseNumber, today = now.toISOString().slice(0, 10);
 
   // Participants: upsert what's listed; mark the rest as no longer listed (never delete).
@@ -165,9 +170,12 @@ async function writePage(tx: postgres.TransactionSql, page: ParsedCasePage, now:
   for (const p of counsel) {
     const role = roles.get(p.side) ?? "other";
     if (role === "other") continue; // e.g. counsel for an individual decertification petitioner
-    const atty = attorneyId(p.name, p.firm), firm = p.firm ? firmId(p.firm) : null;
+    // Follow owner-approved merges: a spelling that belongs to a merged firm lands on the kept firm.
+    const target = p.firm ? merged.get(firmId(p.firm)) : undefined;
+    const firm = target ? target.id : p.firm ? firmId(p.firm) : null;
+    const atty = attorneyId(p.name, target ? target.name : p.firm);
     current.add(`${atty}|${role}`);
-    if (firm) await tx`insert into organizations (id, kind, name) values (${firm}, 'law_firm', ${p.firm}) on conflict (id) do nothing`;
+    if (firm && !target) await tx`insert into organizations (id, kind, name) values (${firm}, 'law_firm', ${p.firm}) on conflict (id) do nothing`;
     const [open] = await tx`select id from representation_assignments where case_number = ${n} and attorney_id = ${atty} and party_role = ${role} and withdrew_on is null`;
     if (!open) {
       await tx`insert into representation_assignments (case_number, attorney_id, attorney_name, firm_org_id, party_role, appeared_on, verified, source)

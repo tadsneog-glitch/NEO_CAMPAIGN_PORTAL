@@ -27,7 +27,13 @@
   - **Which side.** A side's role comes from who is listed on it: the Employer means employer-side, a Union means union-side. Anything else is not attributed: an individual decertification petitioner, or a side listing both. A side listing neither falls back to its label only when the label is "Employer" or "Union". This matters because the "Petitioner" is the union in RC cases, the employer in RM cases and usually an employee in RD cases. Verified on RC, RM and RD pages.
   - **Appearance date.** `appeared_on` is the date the portal **first observed** the listing (owner decision 2026-12-01: strict, going forward).
   - **Withdrawals.** `withdrew_on` is set when a later check no longer lists the attorney.
-  - **Identity.** Attorneys are keyed by name plus normalized firm. Firms are keyed by a normalized name (punctuation and suffixes such as LLP or P.C. removed). Variants that survive normalization, such as "Ogletree Deakins" and "Ogletree, Deakins, Nash, Smoak & Stewart", need admin alias review.
+  - **Identity.** Attorneys are keyed by name plus normalized firm. Firms are keyed by a normalized name (punctuation and suffixes such as LLP or P.C. removed). Variants that survive normalization, such as "Ogletree Deakins" and "Ogletree, Deakins, Nash, Smoak & Stewart", are reviewed on **Admin → Law firms**.
+    - **How pairs are suggested:** one name is a shortened form of the other, the names differ by up to 2 characters, or the same attorney is listed under both.
+    - **What a merge does** (migration 0013):
+      - moves appearances, and rewrites attorney identities, to the kept firm;
+      - sets `organizations.merged_into`, which the crawler follows for future spellings;
+      - collapses identical appearances, deletes no firm, logs an audit event and queues a records recalculation.
+    - **"Different firms"** is remembered, so the pair is never suggested again.
 - **`case_unions`**: unions listed on the page are added **only to cases with no union yet**, mostly new petitions. Election-data unions stay authoritative. The local/parent split is derived from the name and marked unverified.
 - **`docket_events`**: the latest docket rows, with a kind (procedural, tally or certification) and who filed them.
 
