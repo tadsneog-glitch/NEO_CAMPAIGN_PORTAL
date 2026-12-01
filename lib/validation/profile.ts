@@ -26,6 +26,7 @@ export const profileSchema = z.object({
   website: optional(300).refine((v) => v === null || /^https:\/\/[^\s<>"]+$/.test(v), "Website must start with https://"),
   bio: optional(1000),
   public_opt_in: z.boolean(),
+  messaging_discoverable: z.boolean().default(false),
 }).superRefine((v, ctx) => {
   if (!v.independent && !v.organization) ctx.addIssue({ code: "custom", path: ["organization"], message: "Enter your organization, or tick independent / not applicable." });
   if (v.country === "US" && !v.state) ctx.addIssue({ code: "custom", path: ["state"], message: "Choose your state." });
@@ -38,6 +39,7 @@ export function profileFromForm(f: FormData) {
     organization: f.get("organization") ?? "", country: f.get("country") ?? "", state: f.get("state") ?? "",
     interests: f.getAll("interests"), title: f.get("title") ?? "", website: f.get("website") ?? "", bio: f.get("bio") ?? "",
     public_opt_in: f.get("public_opt_in") === "on",
+    messaging_discoverable: f.get("messaging_discoverable") === "on",
   });
 }
 

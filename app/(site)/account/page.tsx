@@ -101,7 +101,7 @@ export default async function AccountPage(props: PageProps<"/account">) {
 
       <div className="grid grid-2">
         <section className="card" aria-labelledby="prefs"><h2 id="prefs">Email preferences</h2>
-          <PrefsForm action={savePrefs} alerts={prefs?.case_alerts ?? false} marketing={prefs?.marketing ?? false} />
+          <PrefsForm action={savePrefs} alerts={prefs?.case_alerts ?? false} marketing={prefs?.marketing ?? false} messageEmails={prefs?.message_emails ?? false} />
         </section>
         <section className="card" aria-labelledby="data"><h2 id="data">Your data</h2>
           <p><a className="btn secondary" href="/api/account/export">Download my data (JSON)</a></p>

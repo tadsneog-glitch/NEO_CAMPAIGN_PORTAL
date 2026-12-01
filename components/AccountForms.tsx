@@ -56,7 +56,7 @@ export function NewPasswordForm({ action }: { action: Action }) {
 
 export interface ProfileValues {
   full_name?: string | null; job_role?: string | null; organization?: string | null; independent?: boolean; country?: string | null; state?: string | null;
-  interests?: string[]; title?: string | null; website?: string | null; bio?: string | null; public_opt_in?: boolean;
+  interests?: string[]; title?: string | null; website?: string | null; bio?: string | null; public_opt_in?: boolean; messaging_discoverable?: boolean;
 }
 
 export function ProfileForm({ action, initial }: { action: Action; initial: ProfileValues }) {
@@ -98,14 +98,19 @@ export function ProfileForm({ action, initial }: { action: Action; initial: Prof
         <div><label htmlFor="title">Title</label><input id="title" name="title" type="text" defaultValue={vals.title ?? ""} /></div>
         <div><label htmlFor="website">Website (https://)</label><input id="website" name="website" type="url" defaultValue={vals.website ?? ""} {...described(s, "website")} /><Err s={s} name="website" /></div>
         <div><label htmlFor="bio">Short bio</label><textarea id="bio" name="bio" rows={4} maxLength={1000} defaultValue={vals.bio ?? ""} /></div>
-        <label className="check"><input type="checkbox" name="public_opt_in" defaultChecked={vals.public_opt_in} /> Allow my name and title to appear publicly where I contribute (off by default; there is no member directory)</label>
+        <label className="check"><input type="checkbox" name="public_opt_in" defaultChecked={vals.public_opt_in} /> Allow my name and title to appear publicly where I contribute (off by default; there is no public member directory)</label>
+      </fieldset>
+      <fieldset className="card stack">
+        <legend>Messages</legend>
+        <label className="check"><input type="checkbox" name="messaging_discoverable" defaultChecked={vals.messaging_discoverable} aria-describedby="disc-hint" /> Let other members find and message me</label>
+        <small className="muted" id="disc-hint">Off by default. When on, signed-in members can find you by name, title or organization and start a conversation. They see your name, title, organization, role and state, never your email. You can always message the NEO team either way.</small>
       </fieldset>
       <button className="btn" type="submit" disabled={pending}>{pending ? "Saving…" : "Save profile"}</button>
     </form>
   );
 }
 
-export function PrefsForm({ action, alerts, marketing }: { action: Action; alerts: boolean; marketing: boolean }) {
+export function PrefsForm({ action, alerts, marketing, messageEmails = false }: { action: Action; alerts: boolean; marketing: boolean; messageEmails?: boolean }) {
   const [s, run, pending] = useActionState(action, {});
   return (
     <form action={run} className="stack">
@@ -113,6 +118,7 @@ export function PrefsForm({ action, alerts, marketing }: { action: Action; alert
       <p className="muted">Account emails (verification, password reset) are always sent. Everything below is optional.</p>
       <label className="check"><input type="checkbox" name="case_alerts" defaultChecked={alerts} /> Email me about changes to cases I bookmark</label>
       <label className="check"><input type="checkbox" name="marketing" defaultChecked={marketing} /> Occasional news from NEO Consulting Group</label>
+      <label className="check"><input type="checkbox" name="message_emails" defaultChecked={messageEmails} /> Email me when I have new messages (the email never includes message text)</label>
       <button className="btn secondary" type="submit" disabled={pending}>Save preferences</button>
     </form>
   );

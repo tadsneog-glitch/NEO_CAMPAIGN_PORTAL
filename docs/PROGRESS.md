@@ -224,3 +224,26 @@
   - news-media and law-firm alerts (licensing);
   - social platforms (API access);
   - state sources (Ohio).
+
+## 2026-12-01 — Member messaging
+- **Owner decisions:**
+  - who can talk: opt-in members plus the NEO team;
+  - features: 1-to-1 and groups, attachments, live updates, opt-in email alerts.
+- **Design:** see docs/MESSAGING.md.
+- **Database (migration 0015):**
+  - conversations, members, messages, attachments, blocks, reports and suspensions;
+  - reads under row-level security; every write through checked functions (membership, opt-in, blocks, suspension, rate limits);
+  - staff can't read member-to-member conversations;
+  - a private storage bucket with membership rules;
+  - Realtime publication.
+- **Production checks** (Supabase): the function owner bypasses RLS, so the checked functions can write while members can't; the Realtime publication exists; storage owner columns noted.
+- **App:**
+  - `/messages` inbox (staff also get the NEO-team inbox), `/messages/new` with opt-in member search, and conversation pages with live updates;
+  - attachments, checked by contents with image re-encoding and macros refused, downloaded through members-only signed links;
+  - block, report, leave and delete;
+  - Admin → Message reports for hide, suspend and dismiss;
+  - profile setting "Let other members find and message me" (off by default) and an opt-in email alert preference;
+  - a header link to Messages.
+- **Email alerts job:** built and tested, but **inactive until SMTP is configured** (`SMTP_URL`, `MAIL_FROM` on the worker).
+- **Tests:** 171 passing, including the privacy, safety, attachment and email-alert tests above.
+- **Not verified end to end:** real sign-in sessions with Realtime and Storage uploads against Supabase. These need a test in the browser after deploy.

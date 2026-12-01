@@ -12,6 +12,7 @@ import { reprocessStoredResults } from "@/ingestion/jobs/reprocess";
 import { importRecentFilings, RF_SOURCE_ID } from "@/ingestion/jobs/importRecentFilings";
 import { CasePagesLockedError, syncCasePages } from "@/ingestion/jobs/syncCasePages";
 import { NewsLockedError, syncNews } from "@/ingestion/jobs/syncNews";
+import { sendMessageAlerts } from "@/ingestion/jobs/messageEmails";
 import { exportTimeFromFileName } from "@/ingestion/connectors/nlrb/recentFilingsCsv";
 
 export interface JobContext { sql: postgres.Sql; jobId: string; kind: "scheduled" | "manual"; data?: Record<string, unknown> }
@@ -83,6 +84,13 @@ export const JOBS: JobDef[] = [
         throw e;
       }
     },
+  },
+  {
+    name: "message-email-alerts",
+    description: "Opt-in 'you have new messages' emails (no message content)",
+    inactiveReason: () => (process.env.SMTP_URL && process.env.MAIL_FROM ? null : "SMTP_URL and MAIL_FROM are not set (outgoing email not configured)"),
+    expireInSeconds: 600,
+    run: async ({ sql }) => sendMessageAlerts(sql),
   },
   // On-demand only (no job_schedules row): heavy work moved off the web instance.
   {
