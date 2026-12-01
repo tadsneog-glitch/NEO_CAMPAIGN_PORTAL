@@ -52,11 +52,14 @@ export default async function AdminHome(props: PageProps<"/admin">) {
           <tbody>
             {JOBS.map((j) => {
               const s = schedules.find((x) => x.job === j.name);
-              const reason = j.inactiveReason();
+              // A job's prerequisites (e.g. CONGRESS_API_KEY) live on the worker host, so its state
+              // comes from what a live worker reports running, not from this web server's settings.
+              const onWorker = live.some((w) => (w.jobs as string[]).includes(j.name));
+              const reason = onWorker ? null : live.length ? "not active on the running worker (check its settings, e.g. CONGRESS_API_KEY)" : "no worker is running";
               return (
                 <tr key={j.name}><td>{j.name}<span className="cell-sub">{j.description}</span></td>
                   <td>{s ? `${s.cron as string} (${s.tz as string})${s.enabled ? "" : " — disabled"}` : "—"}</td>
-                  <td>{reason ? `Inactive: ${reason}` : "Configured"}</td>
+                  <td>{reason ? `Inactive: ${reason}` : "Active on worker"}</td>
                   <td>{!reason && <form action={runJobNow}><input type="hidden" name="job" value={j.name} /><button className="btn secondary" type="submit">Run now</button></form>}</td></tr>
               );
             })}
@@ -65,7 +68,7 @@ export default async function AdminHome(props: PageProps<"/admin">) {
             ))}
           </tbody>
         </table></div>
-        <p className="muted">Inactive-reason checks reflect this web server&apos;s environment; the worker host evaluates its own.</p>
+        <p className="muted">States come from the running worker&apos;s last check-in (jobs it has loaded).</p>
       </section>
       <section className="card"><h2>Source health</h2>
         <div className="table-wrap"><table className="cases" style={{ minWidth: 700 }}>
