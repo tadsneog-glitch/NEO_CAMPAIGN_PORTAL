@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireStaff } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
-import { refreshFirmCandidates, REVIEW_KIND } from "@/ingestion/jobs/firms";
+import { loadFirmReview, type FirmStat } from "@/ingestion/jobs/firms";
 import { mergeFirmsAction, rejectFirmPair } from "../actions";
 
 export const metadata: Metadata = { title: "Law firms", robots: { index: false } };
@@ -13,31 +13,10 @@ const REASON: Record<string, string> = {
   shared_attorney: "The same attorney is listed under both",
 };
 
-type FirmStat = { id: string; name: string; appearances: number; cases: number; attorneys: string[]; cities: string[] };
-
 export default async function FirmsPage(props: PageProps<"/admin/firms">) {
   await requireStaff();
   const sp = await props.searchParams;
-  const sql = db();
-  await refreshFirmCandidates(sql);
-  const items = await sql<{ id: number; reason: string; payload: { a: { id: string; name: string }; b: { id: string; name: string } } }[]>`
-    select id, reason, payload from review_items where kind = ${REVIEW_KIND} and status = 'open' order by id limit 100`;
-  const [{ open }] = await sql<{ open: number }[]>`select count(*)::int open from review_items where kind = ${REVIEW_KIND} and status = 'open'`;
-  const ids = items.flatMap((i) => [i.payload.a.id, i.payload.b.id]);
-  const stats = await sql<FirmStat[]>`
-    select o.id, o.name, count(ra.id)::int appearances, count(distinct ra.case_number)::int cases,
-      coalesce(array_remove(array_agg(distinct ra.attorney_name), null), '{}') attorneys,
-      coalesce(array_remove(array_agg(distinct cp.city || ', ' || cp.state), null), '{}') cities
-    from organizations o
-    left join representation_assignments ra on ra.firm_org_id = o.id
-    left join case_participants cp on cp.case_number = ra.case_number and cp.name = ra.attorney_name and cp.ptype ilike '%legal%'
-    where o.id = any(${ids}) group by o.id, o.name`;
-  const S = new Map(stats.map((s) => [s.id, s]));
-  const firms = await sql<{ id: string; name: string; n: number }[]>`
-    select o.id, o.name, count(ra.id)::int n from organizations o left join representation_assignments ra on ra.firm_org_id = o.id
-    where o.kind = 'law_firm' and o.merged_into is null group by o.id, o.name order by o.name`;
-  const recent = await sql<{ created_at: Date; detail: { kept: { name: string }; merged: { name: string }; moved: number } }[]>`
-    select created_at, detail from audit_events where action = 'firm.merge' order by id desc limit 10`;
+  const { items, open, stats: S, firms, recent } = await loadFirmReview(db());
 
   const Side = ({ s, fallback }: { s?: FirmStat; fallback: string }) => (
     <div>
@@ -99,7 +78,7 @@ export default async function FirmsPage(props: PageProps<"/admin/firms">) {
       {recent.length > 0 && (
         <section className="card" aria-labelledby="recent">
           <h2 id="recent">Recent merges</h2>
-          <ul>{recent.map((r, i) => <li key={i}>“{r.detail.merged.name}” → “{r.detail.kept.name}” ({r.detail.moved} appearance{r.detail.moved === 1 ? "" : "s"} moved) · {r.created_at.toISOString().slice(0, 10)}</li>)}</ul>
+          <ul>{recent.map((r, i) => <li key={i}>“{r.detail.merged.name}” → “{r.detail.kept.name}” ({r.detail.moved} appearance{r.detail.moved === 1 ? "" : "s"} moved) · {r.at.toISOString().slice(0, 10)}</li>)}</ul>
         </section>
       )}
     </div>
