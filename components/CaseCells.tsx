@@ -86,13 +86,13 @@ export function LocationCell({ r }: { r: CaseRow }) {
 }
 
 export function CounselCell({ r }: { r: CaseRow }) {
-  if (!r.counselRecords.length) return <span className="na">Not verified<span className="cell-sub">No verified employer-side counsel of record</span></span>;
+  if (!r.counselRecords.length) return <span className="na">None listed<span className="cell-sub">No employer-side counsel listed on the NLRB case page, or not yet checked</span></span>;
   return (
     <>
       {r.counselRecords.map(({ assignment: a }, i) => (
         <span key={i} style={{ display: "block", marginBottom: ".25rem" }}>
           {a.attorneyName ?? <span className="na">Attorney not named</span>}
-          <span className="cell-sub">{a.firm?.name ?? "Firm not reported"} · for employer</span>
+          <span className="cell-sub">{a.firm?.name ?? "Firm not reported"} · for employer · {a.source.startsWith("NLRB case page") ? `listed on NLRB case page since ${fmtDate(a.appearedOn)}` : a.source}</span>
         </span>
       ))}
     </>

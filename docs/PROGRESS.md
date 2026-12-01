@@ -165,3 +165,23 @@
   - no union named on open petitions;
   - unfair labor practice (C) cases need their own export;
   - automated download not verified.
+
+## 2026-12-01 — NLRB case-page connector (counsel, unions on petitions, docket)
+- **Checked first:** NLRB's `robots.txt` allows `/case/` pages, and 20 real pages were profiled.
+- **Contract:** docs/SOURCES/nlrb-case-pages.md.
+- **Owner decisions:**
+  - lawyer records are strict and accrue going forward: counsel is credited only for elections after we first observed them listed;
+  - the crawl does open cases daily, then a slow backfill of about 1,000 closed cases a day.
+- **Built:**
+  - page parser with layout-drift detection, treating NLRB's "data is not available" as an empty section;
+  - hourly worker job with a lease;
+  - migration 0011: `case_participants` (public; city/state only, no addresses or phones), `case_page_checks` (staff), repeat-safe keys for counsel and docket rows.
+- **Fills:**
+  - union names on new petitions;
+  - the legal representative column (employer counsel with "listed since" date);
+  - recent docket entries.
+- **Lawyer-record column:** still "insufficient verified data" until observed counsel reaches an election.
+- **Bug caught in the live check and fixed:**
+  - the "Petitioner" side is the employer in RM cases and usually an individual in RD cases, so a side's role now comes from who is listed on it;
+  - verified on real RC, RM and RD pages.
+- **Tests:** 135 passing, including strict attribution (counsel seen after an election isn't credited; counsel seen before it is), withdrawals, unions only filled when missing, 404s, layout drift and the RM/RD side rules.

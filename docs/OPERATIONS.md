@@ -7,6 +7,7 @@
 | --- | --- | --- |
 | `congress-bills` | `7 */6 * * *` (every 6 h, minute 7) | Incremental Congress.gov bill sync. Inactive unless `CONGRESS_API_KEY` is set. |
 | `nightly-reconcile` | `17 3 * * *` (03:17 daily) | Marks stalled runs failed, marks stale sources `degraded`, recomputes record statistics. |
+| `nlrb-case-pages` | `23 * * * *` (hourly) | Reads up to 80 NLRB case pages (one every 3 s): open cases about daily, then closed-case backfill. Records participants, counsel (dated by first observation), unions on petitions and the latest docket rows. See docs/SOURCES/nlrb-case-pages.md. Optional env: `CASE_PAGES_PER_RUN`. |
 | `nlrb-case-discovery` (every 60 min) and `news-discovery` (every 2 h) | not scheduled | Not built. Listed as "Not built" in Admin. |
 
 - Cron is evaluated in each schedule's time zone by pg-boss, so DST is handled; timestamps are stored in UTC.
