@@ -29,6 +29,7 @@ export function SiteHeader() {
           ))}
         </nav>
         <div className="header-actions">
+          <Link className="btn ghost" href="/messages" aria-current={isActive("/messages") ? "page" : undefined}>Messages</Link>
           <Link className="btn ghost" href="/account">Account</Link>
           <Link className="btn secondary" href="/contact">Contact NEO</Link>
         </div>

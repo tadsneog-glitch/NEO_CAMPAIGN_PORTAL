@@ -84,7 +84,7 @@ export async function saveProfile(_: FormState, f: FormData): Promise<FormState>
   // Echo submitted values so the form re-renders with what the user typed.
   const values = { full_name: f.get("full_name"), job_role: f.get("job_role"), organization: f.get("organization"), independent: f.get("independent") === "on",
     country: f.get("country"), state: f.get("state"), interests: f.getAll("interests"), title: f.get("title"), website: f.get("website"),
-    bio: f.get("bio"), public_opt_in: f.get("public_opt_in") === "on" };
+    bio: f.get("bio"), public_opt_in: f.get("public_opt_in") === "on", messaging_discoverable: f.get("messaging_discoverable") === "on" };
   if (!parsed.success) {
     return { values, errors: Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0] ?? "form"), i.message])) };
   }
@@ -100,7 +100,8 @@ export async function saveProfile(_: FormState, f: FormData): Promise<FormState>
 export async function savePrefs(_: FormState, f: FormData): Promise<FormState> {
   const user = await requireUser();
   const { error } = await (await supabaseServer()).from("notification_prefs").upsert({
-    user_id: user.id, case_alerts: f.get("case_alerts") === "on", marketing: f.get("marketing") === "on", updated_at: new Date().toISOString(),
+    user_id: user.id, case_alerts: f.get("case_alerts") === "on", marketing: f.get("marketing") === "on",
+    message_emails: f.get("message_emails") === "on", updated_at: new Date().toISOString(),
   });
   return error ? { message: GENERIC } : { ok: true, message: "Preferences saved." };
 }
