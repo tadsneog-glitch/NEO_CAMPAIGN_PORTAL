@@ -247,3 +247,14 @@
 - **Email alerts job:** built and tested, but **inactive until SMTP is configured** (`SMTP_URL`, `MAIL_FROM` on the worker).
 - **Tests:** 171 passing, including the privacy, safety, attachment and email-alert tests above.
 - **Not verified end to end:** real sign-in sessions with Realtime and Storage uploads against Supabase. These need a test in the browser after deploy.
+- **Live test (owner, 2026-12-01):** sign-in, sending, attachments and live updates worked in production.
+
+## 2026-12-01 — Unfair labor practice cases
+- **Source:** owner's NLRB case-search export of all open ULP cases (the all-ULP export is over 400,000 rows). It has the same 13 columns as Recent Filings, so the existing importer reads it. Profile: 24,441 open charges, mostly CA (18,865) and CB (5,536), filed 1991–2026. See docs/SOURCES/nlrb-recent-filings.md.
+- **Fixes before import:**
+  - the volume-drop check now compares each case category with its own previous import (a ULP file was being compared with the 58k-row RC file and would have been held, and the next RC file would have been compared with the ULP file);
+  - a charge's "No. of Employees" (workers employed per the charge) is no longer stored as a bargaining unit; it is shown separately and labelled as the charging party's unverified figure;
+  - ULP cases say why there is no union or unit;
+  - the case-page crawler leaves ULP cases out unless `CASE_PAGES_ULP_PER_RUN` is set; otherwise 24k never-checked charges would have displaced the daily RC recheck and the closed-case backfill.
+- **Tests:** 173 passing; lint and build pass.
+- **Next:** owner imports the staged file after deploy; owner chooses a ULP crawl pace.

@@ -34,13 +34,14 @@ Name, Case Number, City, States & Territories, Date Filed, Region Assigned, Stat
 ## Safeguards
 - **Strict 13-column check.** Empty or malformed files abort before any write.
 - **Lease.** One import at a time (`import:nlrb-recent-filings`).
-- **Volume drop.** A file with less than half the previous row count is held for admin confirmation.
+- **Volume drop.** Checked per case category (representation, ULP, other): a category with less than half the rows it had in the last successful import containing that category is held for admin confirmation. Exports are scoped by case type (an open-ULP download and an all-RC download are different files), so they aren't compared with each other.
 - **Repeat-safe.** Idempotent upserts: replaying the real file inserts and updates nothing (verified).
 - **Nothing deleted.** No case is ever deleted or closed because it is missing from a file.
 - **Status as-of guard.** `cases.status_as_of` records the export time of the file that set the status, taken from NLRB's `--YYYYMMDDHHMMSS` file-name stamp in Eastern time. An older file, from either export, cannot roll a newer status back.
 - **Conflicts and bad values.** Conflicting duplicate rows, invalid case numbers or dates, unknown statuses and non-numeric or negative counts go to the review queue (`kind = case_search_row`).
 
 ## Caveats to disclose
+- **Unfair labor practice (C) cases.** The same 13 columns. For a charge, "No. of Employees" is the "number of workers employed" stated on the charge by the charging party, not a bargaining unit, and it may cover one establishment. It is **not** stored as a unit: it stays in `raw_case_search` and is shown separately as "workers employed, as stated on the charge (not verified)". The Employees column says "No bargaining unit: unfair labor practice charge". Open-ULP export of 2026-12-01: 24,441 open charges (CA 18,865, CB 5,536, CC 15, CD 14, CG 6, CE 4, CP 1), filed 1991 to 2026 (14,065 in 2026). "No. of Eligible Voters", "Certified Representative" and "Unit Sought" are empty.
 - **Unit-size meaning.** "No. of Employees" is NLRB's reported unit figure at petition. We present it as the petitioned unit's size, as reported, not a verified headcount.
 - **Very large values.** 20 cases report 10,000 or more employees, and 4 report 100,000 or more. They are shown as reported, with no correction.
 - **Coverage.** This export covers representation cases only (and WH/AC). Unfair labor practice (C) cases need their own export.

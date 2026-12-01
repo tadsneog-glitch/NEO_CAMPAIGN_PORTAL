@@ -46,6 +46,7 @@ An election counts for an attorney or firm only when that counsel's `appeared_on
 ## Crawl policy (owner decision 2026-12-01)
 - **Order:** open cases about daily (rechecked after 20 h), then **closed-case backfill** of cases never checked, newest filing first.
 - **Pace:** 80 pages per hourly run (`CASE_PAGES_PER_RUN`), one request every 3 s. That's about 1,900 pages a day: roughly 900 open-case checks plus roughly 1,000 backfill. The full archive of about 58k cases takes roughly 2 months.
+- **Unfair labor practice charges (C cases):** about 24,000 open, so they are **left out** of the order above and get their own allowance, `CASE_PAGES_ULP_PER_RUN` (default **0 = off**). When set, that many extra pages per run go to open charges: never-checked first, newest filing first, then the least recently checked. The allowance is added to the 80, so representation cases are never delayed. Checked on 3 real pages (2026-12-01): "Charged Party / Respondent" with an Employer is employer-side, a charged union is union-side, docket rows parse.
 - **Failures:** 404 and other failures are recorded per case and remove nothing. After 5 consecutive failures an open case is skipped. On 429 or 5xx the crawler waits 5× longer.
 - **Lease:** `sync:nlrb-case-pages`, one crawl at a time, checked before each write.
 

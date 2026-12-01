@@ -80,6 +80,12 @@ export interface NlrbCase {
   unionNotApplicable: string | null;
   units: BargainingUnit[];
   companyHeadcount: { value: number; source: string } | null;
+  /**
+   * Unfair labor practice charges only: "Number of workers employed" as stated on the
+   * charge (the case-search "No. of Employees" column). The charging party's own figure,
+   * not verified, possibly one establishment; never a bargaining unit or company headcount.
+   */
+  chargeWorkersEmployed?: { value: number; source: string; asOf: string | null } | null;
   locations: Location[];
   region: { number: string; name: string } | null;
   representatives: RepresentationAssignment[];

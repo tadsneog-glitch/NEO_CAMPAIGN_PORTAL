@@ -6,6 +6,7 @@ import { csv, won } from "../support/nlrbCsv";
 import { importRecentFilings, previewRecentFilings } from "@/ingestion/jobs/importRecentFilings";
 import { fileSha256, importElectionResults } from "@/ingestion/jobs/importElectionResults";
 import { importUploaded } from "@/jobs/registry";
+import { chargeWorkers } from "@/lib/data/chargeWorkers";
 
 describe.skipIf(!ADMIN_URL)("Recent Filings import", () => {
   let sql: postgres.Sql; let drop: () => Promise<void>;
@@ -74,6 +75,24 @@ describe.skipIf(!ADMIN_URL)("Recent Filings import", () => {
     expect((await importRecentFilings(sql, big, { fileName: "x--20261203090000" })).status).toBe("succeeded");
     const r = await importRecentFilings(sql, rfCsv([filing(100)]), { fileName: "x--20261204090000" });
     expect(r.status).toBe("held");
+  });
+
+  it("compares a ULP-only export with earlier ULP rows, not with representation files", async () => {
+    const ulp = (i: number) => filing(300 + i, { "Case Number": `00-CA-${String(300 + i).padStart(6, "0")}` });
+    // Far smaller than the 10-row RC import above, but there is no earlier ULP import to compare with.
+    const p = await previewRecentFilings(sql, rfCsv([ulp(0), ulp(1)]), "x--20261204100000");
+    expect(p.volumeDrop).toBe(false);
+    expect((await importRecentFilings(sql, rfCsv([ulp(0), ulp(1)]), { fileName: "x--20261204100000" })).status).toBe("succeeded");
+    expect((await sql`select category::text from cases where case_number = '00-CA-000300'`)[0].category).toBe("ulp");
+    // A charge's "No. of Employees" is the workforce stated on the charge: no bargaining unit is created.
+    expect(await n("select count(*)::int n from bargaining_units where case_number = '00-CA-000300'")).toBe(0);
+    const [row] = await sql`select * from cases where case_number = '00-CA-000300'`;
+    expect(chargeWorkers(row)).toMatchObject({ value: 25, asOf: "2026-12-04" });
+    expect(chargeWorkers({ ...row, category: "representation" })).toBeNull();
+    // The next RC file is still compared with the last RC import (10 rows), not the 2-row ULP file.
+    const rc = await importRecentFilings(sql, rfCsv([filing(100)]), { fileName: "x--20261204110000" });
+    expect(rc.status).toBe("held");
+    expect(rc.error).toMatch(/representation: 1 rows vs 10/);
   });
 
   it("the worker imports a stored Recent Filings upload with the case-search importer", async () => {
