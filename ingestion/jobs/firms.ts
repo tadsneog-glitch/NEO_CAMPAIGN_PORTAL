@@ -80,3 +80,29 @@ export async function mergedFirmTargets(sql: postgres.Sql | postgres.Transaction
   }
   return out;
 }
+
+export type FirmStat = { id: string; name: string; appearances: number; cases: number; attorneys: string[]; cities: string[] };
+export type FirmReviewItem = { id: number; reason: string; payload: { a: { id: string; name: string }; b: { id: string; name: string } } };
+
+/** Everything the Admin → Law firms page shows (refreshes suggestions first). */
+export async function loadFirmReview(sql: postgres.Sql) {
+  await refreshFirmCandidates(sql);
+  const items = await sql<FirmReviewItem[]>`
+    select id, reason, payload from review_items where kind = ${REVIEW_KIND} and status = 'open' order by id limit 100`;
+  const [{ open }] = await sql<{ open: number }[]>`select count(*)::int open from review_items where kind = ${REVIEW_KIND} and status = 'open'`;
+  const ids = items.flatMap((i) => [i.payload.a.id, i.payload.b.id]);
+  const stats = await sql<FirmStat[]>`
+    select o.id, o.name, count(ra.id)::int appearances, count(distinct ra.case_number)::int cases,
+      coalesce(array_remove(array_agg(distinct ra.attorney_name), null), '{}') attorneys,
+      coalesce(array_remove(array_agg(distinct cp.city || ', ' || cp.state), null), '{}') cities
+    from organizations o
+    left join representation_assignments ra on ra.firm_org_id = o.id
+    left join case_participants cp on cp.case_number = ra.case_number and cp.name = ra.attorney_name and cp.ptype ilike '%legal%'
+    where o.id = any(${ids}) group by o.id, o.name`;
+  const firms = await sql<{ id: string; name: string; n: number }[]>`
+    select o.id, o.name, count(ra.id)::int n from organizations o left join representation_assignments ra on ra.firm_org_id = o.id
+    where o.kind = 'law_firm' and o.merged_into is null group by o.id, o.name order by o.name`;
+  const recent = await sql<{ at: Date; detail: { kept: { name: string }; merged: { name: string }; moved: number } }[]>`
+    select at, detail from audit_events where action = 'firm.merge' order by id desc limit 10`;
+  return { items, open, stats: new Map(stats.map((s) => [s.id, s])), firms, recent };
+}

@@ -5,7 +5,7 @@ import { casePageHtml } from "../support/casePageHtml";
 import { filing, rfCsv } from "../support/rfCsv";
 import { importRecentFilings } from "@/ingestion/jobs/importRecentFilings";
 import { syncCasePages, type PageFetch } from "@/ingestion/jobs/syncCasePages";
-import { FirmMergeError, mergeFirms, refreshFirmCandidates } from "@/ingestion/jobs/firms";
+import { FirmMergeError, loadFirmReview, mergeFirms, refreshFirmCandidates } from "@/ingestion/jobs/firms";
 import { firmId } from "@/ingestion/connectors/nlrb/casePage";
 
 const noSleep = async () => {};
@@ -35,6 +35,14 @@ describe.skipIf(!ADMIN_URL)("law-firm merges", () => {
     expect(await refreshFirmCandidates(sql)).toBe(0); // not re-added
   });
 
+  it("the Law firms page's data loads (every query the page runs), before and after a merge", async () => {
+    const before = await loadFirmReview(sql);
+    expect(before.open).toBe(1);
+    expect(before.stats.get(firmId(SHORT))).toMatchObject({ appearances: 2, cases: 1 });
+    expect(before.firms.length).toBe(2);
+    expect(before.recent).toEqual([]);
+  });
+
   it("merges: appearances and attorney identities move to the kept firm; nothing deleted", async () => {
     const r = await mergeFirms(sql, firmId(LONG), firmId(SHORT), null);
     expect(r).toMatchObject({ moved: 2, collapsed: 0 });
@@ -45,6 +53,11 @@ describe.skipIf(!ADMIN_URL)("law-firm merges", () => {
     expect(old.merged_into).toBe(firmId(LONG));
     expect((await sql`select status from review_items where kind = 'firm_merge'`)[0].status).toBe("resolved");
     expect((await sql`select count(*)::int n from audit_events where action = 'firm.merge'`)[0].n).toBe(1);
+    const after = await loadFirmReview(sql);
+    expect(after.open).toBe(0);
+    expect(after.firms.map((f) => f.id)).toEqual([firmId(LONG)]);
+    expect(after.recent[0].detail).toMatchObject({ kept: { name: LONG }, merged: { name: SHORT }, moved: 2 });
+    expect(after.recent[0].at).toBeInstanceOf(Date);
   });
 
   it("future crawls file the merged spelling under the kept firm", async () => {
