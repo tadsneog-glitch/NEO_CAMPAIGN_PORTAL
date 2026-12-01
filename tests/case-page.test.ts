@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attorneyId, CasePageDriftError, firmId, parseCasePage, sideRoles } from "@/ingestion/connectors/nlrb/casePage";
+import { attorneyId, CasePageDriftError, firmId, normPhone, parseCasePage, sideRoles } from "@/ingestion/connectors/nlrb/casePage";
 import { casePageHtml } from "./support/casePageHtml";
 
 describe("NLRB case page parser", () => {
@@ -14,12 +14,12 @@ describe("NLRB case page parser", () => {
   it("reads participants (deduplicated), city/state only, and docket rows", () => {
     const p = parseCasePage(html, "00-RC-000001");
     expect(p.participants).toEqual([
-      { side: "Petitioner", ptype: "Union", name: "Demo Workers Union, Local 12", firm: "", city: "Sampleton", state: "OH" },
-      { side: "Employer", ptype: "Legal Representative", name: "Doe, Jane", firm: "Example & Partners, LLP", city: "Cleveland", state: "OH" },
-      { side: "Petitioner", ptype: "Legal Representative", name: "Roe, Rick", firm: "Union Side P.C.", city: "Sampleton", state: "OH" },
-      { side: "Employer", ptype: "Employer", name: "Demo Co", firm: "", city: "Sampleton", state: "OH" },
+      { side: "Petitioner", ptype: "Union", name: "Demo Workers Union, Local 12", firm: "", city: "Sampleton", state: "OH", phone: "(555) 555-0100" },
+      { side: "Employer", ptype: "Legal Representative", name: "Doe, Jane", firm: "Example & Partners, LLP", city: "Cleveland", state: "OH", phone: "(555) 555-0100" },
+      { side: "Petitioner", ptype: "Legal Representative", name: "Roe, Rick", firm: "Union Side P.C.", city: "Sampleton", state: "OH", phone: "(555) 555-0100" },
+      { side: "Employer", ptype: "Employer", name: "Demo Co", firm: "", city: "Sampleton", state: "OH", phone: "(555) 555-0100" },
     ]);
-    expect(JSON.stringify(p)).not.toMatch(/555|Main Street/); // no phone or street address kept
+    expect(JSON.stringify(p)).not.toMatch(/Main Street/); // no street address kept (phones are filtered to the employer side when stored)
     expect(p.docket).toEqual([{ date: "2026-11-20", document: "Tally of Ballots", filedBy: "NLRB - GC" }, { date: "2026-11-02", document: "Signed RC Petition", filedBy: "Petitioner" }]);
   });
 
@@ -39,6 +39,13 @@ describe("NLRB case page parser", () => {
     expect(parseCasePage(none, "00-RC-000009")).toMatchObject({ participants: [], docket: [] });
   });
 
+  it("normalizes phone numbers as listed", () => {
+    expect(normPhone("(510)337-1001")).toBe("(510) 337-1001");
+    expect(normPhone("510.337.1001 ext. 22")).toBe("(510) 337-1001 x22");
+    expect(normPhone("")).toBeNull();
+    expect(normPhone("n/a")).toBeNull();
+  });
+
   it("normalizes firm identities and assigns counsel roles", () => {
     expect(firmId("Morgan, Lewis & Bockius, LLP")).toBe(firmId("Morgan Lewis & Bockius LLP"));
     expect(firmId("Littler Mendelson, P.C.")).toBe("firm-littler-mendelson");
@@ -46,7 +53,7 @@ describe("NLRB case page parser", () => {
   });
 
   it("decides each side's role from who is listed on it (RC, RM, RD)", () => {
-    const L = (side: string, ptype: string, name = "x") => ({ side, ptype, name, firm: "", city: null, state: null });
+    const L = (side: string, ptype: string, name = "x") => ({ side, ptype, name, firm: "", city: null, state: null, phone: null });
     // RC: the union petitions.
     expect(Object.fromEntries(sideRoles([L("Petitioner", "Union"), L("Petitioner", "Legal Representative"), L("Employer", "Employer"), L("Employer", "Legal Representative")])))
       .toEqual({ Petitioner: "union", Employer: "employer" });

@@ -90,4 +90,37 @@ describe.skipIf(!ADMIN_URL)("NLRB case-page crawl", () => {
     expect(drift.error).toMatch(/layout drift/);
     expect((await sql`select state from sources where id = 'nlrb-case-pages'`)[0].state).toBe("failing");
   });
+
+  it("keeps phone numbers for the employer side only, staff-only", async () => {
+    // RD case: an individual employee petitions; their number must never be kept.
+    const html = casePageHtml([
+      { side: "Petitioner", type: "Individual", name: "Smith, Pat" },
+      { side: "Petitioner", type: "Legal Representative", name: "Lee, Lou", firm: "Petitioner Counsel LLP" },
+      { side: "Union", type: "Union", name: "Demo Workers Union, Local 77" },
+      { side: "Union", type: "Legal Representative", name: "Roe, Rick", firm: "Union Side P.C." },
+      { side: "Employer", type: "Employer", name: "Demo Employer 3" },
+      { side: "Employer", type: "Additional Service", name: "Demo Employer 3" },
+      employerCounsel,
+    ]);
+    await syncCasePages(sql, { fetch: site({ "00-RC-000003": html }).fetch, sleep: noSleep, cases: ["00-RC-000003"], now: at("2026-12-03") });
+    const kept = await sql`select p.side, p.ptype, p.name, ec.phone from employer_contacts ec join case_participants p on p.id = ec.participant_id
+      where ec.case_number = '00-RC-000003' order by p.ptype, p.name`;
+    expect(kept.map((r) => [r.ptype, r.name])).toEqual([["Additional Service", "Demo Employer 3"], ["Employer", "Demo Employer 3"], ["Legal Representative", "Doe, Jane"]]);
+    expect(kept.every((r) => r.phone === "(555) 555-0100")).toBe(true);
+    // A number that disappears is kept, marked no longer listed.
+    await syncCasePages(sql, { fetch: site({ "00-RC-000003": casePageHtml([{ side: "Employer", type: "Employer", name: "Demo Employer 3" }]) }).fetch, sleep: noSleep, cases: ["00-RC-000003"], now: at("2026-12-04") });
+    const after = await sql`select count(*) filter (where still_listed)::int listed, count(*)::int total from employer_contacts where case_number = '00-RC-000003'`;
+    expect(after[0]).toEqual({ listed: 1, total: 3 });
+    // Guests and ordinary members can't read them; editors can.
+    const { as } = await import("./helpers");
+    await expect(as(sql, "anon", null, (tx) => tx`select * from employer_contacts`)).rejects.toThrow();
+    const [member] = await sql`insert into auth.users (id, email) values (gen_random_uuid(), 'member@example.test') returning id`;
+    expect((await as(sql, "authenticated", member.id as string, (tx) => tx`select * from employer_contacts`)).length).toBe(0);
+    const [ed] = await sql`insert into auth.users (id, email) values (gen_random_uuid(), 'editor@example.test') returning id`;
+    await sql`insert into user_roles (user_id, role) values (${ed.id}, 'editor')`;
+    expect((await as(sql, "authenticated", ed.id as string, (tx) => tx`select * from employer_contacts where case_number = '00-RC-000003'`)).length).toBe(3);
+    // The public participants table carries no phone column at all.
+    const cols = await sql`select column_name from information_schema.columns where table_name = 'case_participants'`;
+    expect(cols.map((c) => c.column_name)).not.toContain("phone");
+  });
 });

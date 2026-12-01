@@ -21,6 +21,8 @@ export interface PageParticipant {
   firm: string;        // firm line for legal representatives, '' otherwise
   city: string | null;
   state: string | null;
+  /** As listed by NLRB. Only ever stored for the employer side (see syncCasePages). */
+  phone: string | null;
 }
 export interface PageDocketRow { date: string; document: string; filedBy: string | null }
 export interface ParsedCasePage { caseNumber: string; participants: PageParticipant[]; docket: PageDocketRow[] }
@@ -56,7 +58,7 @@ export function parseCasePage(html: string, caseNumber: string): ParsedCasePage 
     const firm = ptype.toLowerCase().includes("legal") ? (rest[0] ?? "") : "";
     const addr = (cells[1] ?? "").split(/<br\s*\/?>/i).map(text).filter(Boolean);
     const cityState = addr.map((l) => /^(.*),\s*([A-Z]{2})$/.exec(l)).find(Boolean);
-    const p = { side, ptype, name, firm, city: cityState?.[1] ?? null, state: cityState?.[2] ?? null };
+    const p = { side, ptype, name, firm, city: cityState?.[1] ?? null, state: cityState?.[2] ?? null, phone: normPhone(text(cells[2] ?? "")) };
     const key = `${side}|${ptype}|${name}|${firm}`;
     if (seen.has(key)) continue; // NLRB sometimes lists the same person twice
     seen.add(key);
@@ -74,6 +76,12 @@ export function parseCasePage(html: string, caseNumber: string): ParsedCasePage 
     docket.push({ date: `${m[3]}-${m[1]}-${m[2]}`, document: cells[1].replace(/\*$/, "").trim(), filedBy: cells[2] || null });
   }
   return { caseNumber, participants, docket };
+}
+
+/** "(510)337-1001" → "(510) 337-1001"; keeps an extension; null if no 10-digit US number. */
+export function normPhone(s: string): string | null {
+  const m = /\(?(\d{3})\)?[\s.-]*(\d{3})[\s.-]*(\d{4})(?:\s*(?:x|ext\.?)\s*(\d{1,6}))?/i.exec(s);
+  return m ? `(${m[1]}) ${m[2]}-${m[3]}${m[4] ? ` x${m[4]}` : ""}` : null;
 }
 
 /* ---------- identities ---------- */

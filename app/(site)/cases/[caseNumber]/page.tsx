@@ -10,6 +10,7 @@ import { BookmarkButton } from "@/components/MemberControls";
 import { absUrl } from "@/lib/config/site";
 import { CASE_TYPE_NAMES, fmtCount, fmtDate, fmtDateTime } from "@/lib/format";
 import { BASIS_LABEL } from "@/lib/records/methodology";
+import { StaffEmployerContacts } from "@/components/StaffEmployerContacts";
 
 const CASE_RE = /^\d{2}-[A-Z]{2}-\d{4,7}$/;
 
@@ -83,6 +84,8 @@ export default async function CasePage(props: PageProps<"/cases/[caseNumber]">) 
           <p className="muted">Allegations in charges are allegations, not findings. Procedural steps, rulings and certified outcomes are labeled separately in the timeline.</p>
         </section>
       </div>
+
+      <StaffEmployerContacts caseNumber={caseNumber} />
 
       <section className="card" aria-labelledby="units">
         <h2 id="units">Bargaining unit{c.units.length > 1 ? "s" : ""}</h2>

@@ -185,3 +185,10 @@
   - the "Petitioner" side is the employer in RM cases and usually an individual in RD cases, so a side's role now comes from who is listed on it;
   - verified on real RC, RM and RD pages.
 - **Tests:** 135 passing, including strict attribution (counsel seen after an election isn't credited; counsel seen before it is), withdrawals, unions only filled when missing, 404s, layout drift and the RM/RD side rules.
+- **Employer phone numbers (owner request).** The crawler keeps the phone number NLRB lists for the employer, its additional-service contacts and employer-side counsel, in the staff-only `employer_contacts` table (migration 0012), shown in a staff-only box on the case page.
+  - Union, union-counsel and individual-petitioner numbers are never stored.
+  - Verified on live RC, RM and RD pages, with no numbers in anonymous pages or the CSV export.
+- **Date bug found and fixed (live on the site until this deploy).** Postgres `date` columns came back as UTC-midnight JS Dates, so every calendar date showed one day early in Eastern time (filed Nov 25 → "Nov 24"). It also broke the counsel-versus-election date comparison on case pages.
+  - The site's DB client now returns `date` as `YYYY-MM-DD` text.
+  - Stored win/loss records were not affected (computed with `::text` dates).
+- **Tests:** 138 passing.

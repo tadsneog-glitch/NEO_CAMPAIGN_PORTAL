@@ -59,6 +59,13 @@ export const caseUrl = (n: string) => {
   return `${ORIGIN}/case/${n}`;
 };
 
+/** Whose phone numbers may be kept: the employer, its additional-service contacts and employer-side counsel. */
+export function isEmployerContact(p: { ptype: string }, role: "employer" | "union" | "other"): boolean {
+  if (role !== "employer") return false;
+  const t = p.ptype.toLowerCase();
+  return t === "employer" || t === "additional service" || t.includes("legal");
+}
+
 export async function selectDueCases(sql: postgres.Sql, budget: number, openRecheckHours: number): Promise<string[]> {
   const open = await sql<{ case_number: string }[]>`
     select c.case_number from cases c left join case_page_checks k on k.case_number = c.case_number
@@ -132,18 +139,28 @@ async function writePage(tx: postgres.TransactionSql, page: ParsedCasePage, now:
   const n = page.caseNumber, today = now.toISOString().slice(0, 10);
 
   // Participants: upsert what's listed; mark the rest as no longer listed (never delete).
+  const roles = sideRoles(page.participants);
+  const contactIds: number[] = [];
   for (const p of page.participants) {
-    await tx`insert into case_participants (case_number, side, ptype, name, firm, city, state, first_seen_at, last_seen_at, still_listed)
+    const [row] = await tx<{ id: number }[]>`insert into case_participants (case_number, side, ptype, name, firm, city, state, first_seen_at, last_seen_at, still_listed)
       values (${n}, ${p.side}, ${p.ptype}, ${p.name}, ${p.firm}, ${p.city}, ${p.state}, ${now}, ${now}, true)
-      on conflict (case_number, side, ptype, name, firm) do update set city = excluded.city, state = excluded.state, last_seen_at = excluded.last_seen_at, still_listed = true`;
+      on conflict (case_number, side, ptype, name, firm) do update set city = excluded.city, state = excluded.state, last_seen_at = excluded.last_seen_at, still_listed = true
+      returning id`;
+    // Phone numbers: employer side only (employer, its additional-service contacts, its counsel). Staff-only table.
+    if (p.phone && isEmployerContact(p, roles.get(p.side) ?? "other")) {
+      const [c] = await tx<{ id: number }[]>`insert into employer_contacts (case_number, participant_id, phone, first_seen_at, last_seen_at, still_listed)
+        values (${n}, ${row.id}, ${p.phone}, ${now}, ${now}, true)
+        on conflict (participant_id, phone) do update set last_seen_at = excluded.last_seen_at, still_listed = true returning id`;
+      contactIds.push(c.id);
+    }
   }
+  await tx`update employer_contacts set still_listed = false where case_number = ${n} and still_listed and not (id = any(${contactIds}))`;
   const listed = page.participants.map((p) => `${p.side}|${p.ptype}|${p.name}|${p.firm}`);
   await tx`update case_participants set still_listed = false
     where case_number = ${n} and still_listed and not ((side || '|' || ptype || '|' || name || '|' || firm) = any(${listed}))`;
 
   // Counsel: open an appearance on first sight; close it (withdrew_on) when no longer listed.
   const counsel = page.participants.filter((p) => p.ptype.toLowerCase().includes("legal"));
-  const roles = sideRoles(page.participants);
   const current = new Set<string>();
   for (const p of counsel) {
     const role = roles.get(p.side) ?? "other";

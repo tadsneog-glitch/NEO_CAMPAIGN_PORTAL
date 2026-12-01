@@ -16,7 +16,13 @@
 - **Layout check:** a missing section heading, or a section with neither its table nor the "not available" message, raises `CasePageDriftError`. That stops the run (source → `failing`) instead of being misread as "no counsel".
 
 ## What is stored
-- **`case_participants`** (public): side, type, name, firm, and city/state only. **Street addresses and phone numbers are not stored.** Rows carry first and last seen dates; a participant no longer listed is marked `still_listed = false` and never deleted.
+- **`case_participants`** (public): side, type, name, firm, and city/state only. **Street addresses are not stored, and this public table has no phone column.** Rows carry first and last seen dates; a participant no longer listed is marked `still_listed = false` and never deleted.
+- **`employer_contacts`** (staff only; owner request 2026-12-01):
+  - **What's kept:** the phone number NLRB lists for the employer side only, meaning the Employer, its "Additional Service" contacts and employer-side legal representatives. The employer side is worked out with the same side-role rule as counsel, so it covers RM cases where the employer is the petitioner.
+  - **Never kept:** numbers for unions, union counsel or individual petitioners.
+  - **Who can see them:** editors and admins only (RLS, tested). They appear in a staff-only box on the case page. They don't appear on public pages, CSV exports, embeds or link previews (checked against a production build).
+  - **History:** each number has first and last seen dates. Numbers no longer listed are kept and marked as such.
+  - **Coverage:** not every NLRB row lists a phone; for example, some Additional Service rows don't.
 - **`representation_assignments`** (counsel):
   - **Which side.** A side's role comes from who is listed on it: the Employer means employer-side, a Union means union-side. Anything else is not attributed: an individual decertification petitioner, or a side listing both. A side listing neither falls back to its label only when the label is "Employer" or "Union". This matters because the "Petitioner" is the union in RC cases, the employer in RM cases and usually an employee in RD cases. Verified on RC, RM and RD pages.
   - **Appearance date.** `appeared_on` is the date the portal **first observed** the listing (owner decision 2026-12-01: strict, going forward).
