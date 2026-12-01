@@ -18,6 +18,7 @@ export default async function AdminHome(props: PageProps<"/admin">) {
     sql`select id, source_id, kind, status, started_at, finished_at, rows_in, inserted, unchanged, review_count, error from ingestion_runs order by id desc limit 15`,
     sql`select (select count(*) from review_items where status = 'open')::int as open_review,
                (select count(*) from correction_reports where status = 'new')::int as new_reports,
+               (select count(*) from review_items where status = 'open' and kind = 'firm_merge')::int as firm_merges,
                (select count(*) from cases)::int as cases, (select count(*) from election_results)::int as results`,
     sql`select worker_id, started_at, last_beat_at, jobs, (last_beat_at > now() - interval '5 minutes') as live from worker_heartbeats order by last_beat_at desc`,
     sql`select job, cron, tz, enabled from job_schedules order by job`,
@@ -36,6 +37,7 @@ export default async function AdminHome(props: PageProps<"/admin">) {
         <Link className="btn secondary" href="/admin/review">Review queue ({counts.open_review})</Link>
         <Link className="btn secondary" href="/admin/corrections">Correct a case</Link>
         <Link className="btn secondary" href="/admin/reports">Correction reports ({counts.new_reports})</Link>
+        <Link className="btn secondary" href="/admin/firms">Law firms ({counts.firm_merges} to review)</Link>
       </nav>
       <p className="muted">{counts.cases.toLocaleString()} cases · {counts.results.toLocaleString()} election results stored.</p>
       <div className="row">

@@ -110,3 +110,33 @@ export async function runJobNow(f: FormData) {
   await audit(u.id, "job.run_now", `job:${name}`, { queuedJobId: id });
   redirect(`/admin?queued=${id ? "ok" : "duplicate"}`);
 }
+
+/** Merge two law firms (owner-reviewed). Picks the kept firm from a suggestion pair, or from the manual form. */
+export async function mergeFirmsAction(f: FormData) {
+  const u = await requireStaff();
+  const { mergeFirms, FirmMergeError } = await import("@/ingestion/jobs/firms");
+  const keep = String(f.get("keep") ?? "").trim();
+  const pair = [String(f.get("pair_a") ?? ""), String(f.get("pair_b") ?? "")].filter(Boolean);
+  const merge = pair.length === 2 ? pair.find((x) => x !== keep) ?? "" : String(f.get("merge") ?? "").trim();
+  if (pair.length === 2 && !pair.includes(keep)) redirect(`/admin/firms?error=${encodeURIComponent("Choose one of the two names to keep.")}`);
+  try {
+    await mergeFirms(db(), keep, merge, u.id);
+  } catch (e) {
+    if (e instanceof FirmMergeError) redirect(`/admin/firms?error=${encodeURIComponent(e.message)}`);
+    throw e;
+  }
+  const { enqueueManualRun } = await import("@/jobs/worker");
+  await enqueueManualRun(process.env.DATABASE_URL!, "recompute-records", u.id).catch(() => null);
+  revalidatePath("/admin/firms");
+  redirect("/admin/firms?merged=1");
+}
+
+/** Record that a suggested pair are different firms (never suggested again). */
+export async function rejectFirmPair(f: FormData) {
+  const u = await requireStaff();
+  const id = Number(f.get("review_id"));
+  await db()`update review_items set status = 'resolved', resolved_by = ${u.id}, resolved_at = now(), resolution_note = 'Different firms'
+    where id = ${id} and kind = 'firm_merge'`;
+  await audit(u.id, "firm.not_same", `review_item:${id}`, {});
+  redirect("/admin/firms?rejected=1");
+}

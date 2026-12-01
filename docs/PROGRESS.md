@@ -192,3 +192,15 @@
   - The site's DB client now returns `date` as `YYYY-MM-DD` text.
   - Stored win/loss records were not affected (computed with `::text` dates).
 - **Tests:** 138 passing.
+
+## 2026-12-01 — Law-firm duplicate review (Admin → Law firms)
+- **Live:** the first production crawl read 80/80 pages: 82 employer-counsel and 45 union-counsel listings, 149 employer phones, 85 unions added to petitions, 135 docket rows.
+- **New review screen** listing suggested duplicate firms with evidence (appearances, attorneys, offices). The owner picks the name to keep and merges, or marks the pair different (remembered). There's also a manual merge for unsuggested pairs.
+- **A merge:**
+  - moves counsel appearances and attorney identities to the kept firm, so records aren't split;
+  - sets `merged_into` (migration 0013), which the crawler follows for future spellings;
+  - collapses identical appearances and deletes no firm;
+  - is audited and queues a records recalculation.
+- **Suggestions** are refreshed after each crawl. On production's 67 firms they flag Ogletree Deakins (short versus long name), a Wohlner Kaplon typo ("Culter" versus "Cutler"), and two related Providence in-house entities (owner judgment).
+- **Review queue:** added tabs for case-search rows and legislation-relevance items, which were in the queue but not visible.
+- **Tests:** 145 passing.
