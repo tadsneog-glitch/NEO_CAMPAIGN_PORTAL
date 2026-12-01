@@ -141,6 +141,8 @@ export type ArticleCategory =
   | "wage_hour"
   | "regulation"
   | "consultant_reporting"
+  | "agency_announcement"
+  | "guidance"
   | "other";
 
 export interface Article {

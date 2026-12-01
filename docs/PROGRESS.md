@@ -204,3 +204,23 @@
 - **Suggestions** are refreshed after each crawl. On production's 67 firms they flag Ogletree Deakins (short versus long name), a Wohlner Kaplon typo ("Culter" versus "Cutler"), and two related Providence in-house entities (owner judgment).
 - **Review queue:** added tabs for case-search rows and legislation-relevance items, which were in the queue but not visible.
 - **Tests:** 145 passing.
+
+## 2026-12-01 — Labor Law & Current Events: official sources
+- **Why the page was empty:** no news source was connected. Demo articles are never shown as real.
+- **Built:** a connector and a 2-hourly worker job for 6 NLRB RSS feeds (press releases, announcements, Board, ALJ and appellate decisions, GC memos) and Federal Register **rules and proposed rules** from the NLRB, WHD, OLMS, OSHA and EEOC.
+- **Migration 0014:** article source ids and repeat-safe keys; new categories "Agency announcements" and "Agency guidance (memos)".
+- **Sources checked first:**
+  - DOL's site blocks automated access (Akamai "Access Denied"), so it isn't used;
+  - the Federal Register blocked this sandbox's IP once, then worked again.
+  - Each source fails independently.
+- **Fixes caught in testing:**
+  - item dates use Eastern time (an evening-ET item had been dated the next day);
+  - an item listed in two NLRB feeds no longer flips between versions on every run;
+  - NLRB Privacy Act notices are excluded.
+- **Live check:** 60 NLRB items and 5 Federal Register rules; Board decisions link to their cases.
+- **Tests:** 155 passing.
+- **Not done (needs owner decision or credentials):**
+  - AI-written "why it matters" summaries (an AI service, with editorial review);
+  - news-media and law-firm alerts (licensing);
+  - social platforms (API access);
+  - state sources (Ohio).
