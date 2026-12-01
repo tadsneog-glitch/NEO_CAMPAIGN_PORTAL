@@ -9,6 +9,8 @@ import { syncCongressBills, SyncLockedError } from "@/ingestion/jobs/syncCongres
 import { nightlyReconcile } from "@/ingestion/jobs/nightlyReconcile";
 import { importElectionResults, recomputeAggregates } from "@/ingestion/jobs/importElectionResults";
 import { reprocessStoredResults } from "@/ingestion/jobs/reprocess";
+import { importRecentFilings, RF_SOURCE_ID } from "@/ingestion/jobs/importRecentFilings";
+import { exportTimeFromFileName } from "@/ingestion/connectors/nlrb/recentFilingsCsv";
 
 export interface JobContext { sql: postgres.Sql; jobId: string; kind: "scheduled" | "manual"; data?: Record<string, unknown> }
 export interface JobDef {
@@ -78,22 +80,26 @@ export const JOBS: JobDef[] = [
 /** Import a file the web instance stored in import_uploads. The content is deleted once processed. */
 export async function importUploaded(sql: postgres.Sql, uploadId: number) {
   if (!Number.isInteger(uploadId) || uploadId <= 0) throw new NonRetryable("Missing upload id.");
-  const [u] = await sql<{ content: string; uploaded_by: string | null; allow_volume_drop: boolean; status: string }[]>`
+  const [u] = await sql<{ content: string; uploaded_by: string | null; allow_volume_drop: boolean; status: string; source_id: string; file_name: string | null }[]>`
     update import_uploads set status = 'processing' where id = ${uploadId} and status in ('queued', 'processing')
-    returning content, uploaded_by, allow_volume_drop, status`;
+    returning content, uploaded_by, allow_volume_drop, status, source_id, file_name`;
   if (!u) throw new NonRetryable(`Upload ${uploadId} is not waiting to be imported.`);
-  const r = await importElectionResults(sql, u.content, { triggeredBy: u.uploaded_by, allowVolumeDrop: u.allow_volume_drop, recompute: false });
+  const common = { triggeredBy: u.uploaded_by, allowVolumeDrop: u.allow_volume_drop };
+  const isFilings = u.source_id === RF_SOURCE_ID;
+  const r = isFilings
+    ? await importRecentFilings(sql, u.content, { ...common, fileName: u.file_name })
+    : await importElectionResults(sql, u.content, { ...common, recompute: false, exportedAt: exportTimeFromFileName(u.file_name) });
   const ok = r.status === "succeeded";
   // Keep the file only if the import didn't complete (so it can be retried); never keep it once imported.
   await sql`update import_uploads set status = ${ok ? "done" : "failed"}, run_id = ${r.runId}, error = ${r.error},
     content = case when ${ok} then '' else content end where id = ${uploadId}`;
-  if (ok) await recomputeAggregates(sql);
+  if (ok && !isFilings) await recomputeAggregates(sql); // records come from election results only
   return { status: r.status, runId: r.runId, inserted: r.inserted, error: r.error };
 }
 
 /** Not yet runnable; listed so the gap is visible rather than silent. */
 export const PLANNED_JOBS = [
-  { name: "nlrb-case-discovery", cadence: "every 60 minutes", reason: "Needs a confirmed NLRB case-search export format (sample export)" },
+  { name: "nlrb-case-discovery", cadence: "every 60 minutes", reason: "Automated download of the NLRB case-search export not yet verified; Recent Filings CSVs are imported by an admin" },
   { name: "news-discovery", cadence: "every 2 hours", reason: "No news/social connector or credentials configured" },
 ];
 

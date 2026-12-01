@@ -32,6 +32,8 @@ export interface ImportOptions {
    * request within the web instance's memory.
    */
   recompute?: boolean;
+  /** When the file was exported (from NLRB's file name); guards case status against older files. Defaults to now. */
+  exportedAt?: string | null;
 }
 
 export interface ImportOutcome {
@@ -121,7 +123,7 @@ export async function importElectionResults(sql: postgres.Sql, text: string, opt
     let inserted = 0, reviewItems = 0;
     await sql.begin(async (tx) => {
       await writeOrganizations(tx, elections);
-      await writeCases(tx, elections, runId, now);
+      await writeCases(tx, elections, runId, now, opts.exportedAt ?? now.toISOString());
       inserted = await writeElections(tx, elections, runId);
       reviewItems = await writeReviewItems(tx, elections);
     });
@@ -156,7 +158,7 @@ async function writeOrganizations(tx: postgres.TransactionSql, els: NormalizedEl
 
 const CATEGORY = (t: string) => (/^[RU][CMDA]?$|^(RC|RM|RD|UD|UC|AC)$/.test(t) ? "representation" : t.startsWith("C") ? "ulp" : "other");
 
-async function writeCases(tx: postgres.TransactionSql, els: NormalizedElection[], runId: number, now: Date) {
+async function writeCases(tx: postgres.TransactionSql, els: NormalizedElection[], runId: number, now: Date, asOf: string) {
   // Latest row per case carries case-level fields.
   const byCase = new Map<string, NormalizedElection>();
   for (const e of els) {
@@ -173,7 +175,7 @@ async function writeCases(tx: postgres.TransactionSql, els: NormalizedElection[]
       region_number: m ? m[1].padStart(2, "0") : null, region_name: m ? m[2] || null : e.region || null,
       city: e.city, state: e.state, filing_date: e.dateFiled, closed_date: e.dateClosed, reason_closed: e.reasonClosed,
       election_date: e.electionDate, latest_activity: latest, source_url: e.sourceUrl, source_verified_at: now,
-      portal_refreshed_at: now, last_seen_run: runId, raw: e.raw,
+      portal_refreshed_at: now, last_seen_run: runId, raw: e.raw, status_as_of: asOf,
     };
   });
   for (const c of chunks(rows, 500)) {
@@ -181,10 +183,12 @@ async function writeCases(tx: postgres.TransactionSql, els: NormalizedElection[]
       insert into cases ${tx(c.map((r) => ({ ...r, raw: tx.json(r.raw as never) })))}
       on conflict (case_number) do update set
         name = case when 'name' = any(cases.locked_fields) then cases.name else excluded.name end,
-        status = case when 'status' = any(cases.locked_fields) then cases.status else excluded.status end,
+        status = case when 'status' = any(cases.locked_fields) or excluded.status_as_of < cases.status_as_of then cases.status else excluded.status end,
+        status_detail = case when excluded.status_as_of < cases.status_as_of then cases.status_detail else null end,
         employer_legal_name = case when 'employer_legal_name' = any(cases.locked_fields) then cases.employer_legal_name else excluded.employer_legal_name end,
-        closed_date = case when 'closed_date' = any(cases.locked_fields) then cases.closed_date else excluded.closed_date end,
-        reason_closed = excluded.reason_closed, region_number = excluded.region_number, region_name = excluded.region_name,
+        closed_date = case when 'closed_date' = any(cases.locked_fields) or excluded.status_as_of < cases.status_as_of then cases.closed_date else excluded.closed_date end,
+        reason_closed = case when excluded.status_as_of < cases.status_as_of then cases.reason_closed else excluded.reason_closed end,
+        status_as_of = greatest(cases.status_as_of, excluded.status_as_of), region_number = excluded.region_number, region_name = excluded.region_name,
         city = excluded.city, state = excluded.state, filing_date = excluded.filing_date,
         election_date = excluded.election_date, latest_activity = excluded.latest_activity,
         source_url = excluded.source_url, source_verified_at = excluded.source_verified_at,

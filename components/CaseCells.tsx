@@ -44,6 +44,17 @@ export function UnionCell({ r }: { r: CaseRow }) {
 export function EmployeesCell({ r }: { r: CaseRow }) {
   const units = r.c.units;
   if (!units.length) return <NA why="No bargaining unit (not a representation case or not reported)" />;
+  const petition = units.find((u) => u.id === "petition");
+  const voters = units.filter((u) => u.eligibleVoters !== null);
+  if (petition) {
+    return (
+      <>
+        <span>{fmtCount(petition.proposedCount)}</span>
+        <span className="cell-sub">Petitioned unit, {petition.countSource ?? "source n/a"}{petition.countAsOf ? `, as of ${fmtDate(petition.countAsOf)}` : ""}</span>
+        {voters.length > 0 && <span className="cell-sub">Eligible voters: {voters.map((u) => fmtCount(u.eligibleVoters)).join(" / ")} (a different measure)</span>}
+      </>
+    );
+  }
   return (
     <>
       {units.length > 1 ? (

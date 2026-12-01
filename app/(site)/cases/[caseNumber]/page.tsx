@@ -41,7 +41,7 @@ export default async function CasePage(props: PageProps<"/cases/[caseNumber]">) 
     <article className="stack">
       <nav className="breadcrumbs no-print" aria-label="Breadcrumb"><Link href={back}>← Back to case list</Link></nav>
       <header>
-        <div className="row">{c.isDemo && <span className="badge demo">DEMO — fictional case</span>}<StatusBadge status={c.status} /><span className="badge">{CASE_TYPE_NAMES[c.caseType] ?? c.caseType}</span></div>
+        <div className="row">{c.isDemo && <span className="badge demo">DEMO — fictional case</span>}<StatusBadge status={c.status} />{c.statusDetail && c.statusDetail.toLowerCase() !== c.status && <span className="badge">NLRB status: {c.statusDetail}</span>}<span className="badge">{CASE_TYPE_NAMES[c.caseType] ?? c.caseType}</span></div>
         <h1 style={{ marginTop: ".5rem" }}>{c.employer.legalName ?? c.name}</h1>
         <p className="muted">
           Case {c.caseNumber} ·{" "}
@@ -90,8 +90,9 @@ export default async function CasePage(props: PageProps<"/cases/[caseNumber]">) 
           <ul className="list-plain">
             {c.units.map((u) => (
               <li key={u.id}>
-                <strong>{u.description ?? "Description not reported"}</strong>
-                <span className="cell-sub">Proposed unit: {fmtCount(u.proposedCount)} ({u.countSource ?? "source not reported"}{u.countAsOf ? `, ${fmtDate(u.countAsOf)}` : ""}) · Eligible voters: {fmtCount(u.eligibleVoters)}</span>
+                <span className="cell-sub">{u.id === "petition" ? "Petitioned unit (as filed)" : `Voting unit ${u.id}`}</span>
+                <strong style={{ whiteSpace: "pre-line" }}>{u.description ?? "Description not reported"}</strong>
+                <span className="cell-sub">{u.id === "petition" ? "Employees in petitioned unit" : "Proposed unit"}: {fmtCount(u.proposedCount)} ({u.countSource ?? "source not reported"}{u.countAsOf ? `, ${fmtDate(u.countAsOf)}` : ""}) · Eligible voters: {fmtCount(u.eligibleVoters)}</span>
               </li>
             ))}
           </ul>
