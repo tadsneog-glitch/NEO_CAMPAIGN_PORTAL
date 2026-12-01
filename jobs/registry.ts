@@ -10,6 +10,7 @@ import { nightlyReconcile } from "@/ingestion/jobs/nightlyReconcile";
 import { importElectionResults, recomputeAggregates } from "@/ingestion/jobs/importElectionResults";
 import { reprocessStoredResults } from "@/ingestion/jobs/reprocess";
 import { importRecentFilings, RF_SOURCE_ID } from "@/ingestion/jobs/importRecentFilings";
+import { CasePagesLockedError, syncCasePages } from "@/ingestion/jobs/syncCasePages";
 import { exportTimeFromFileName } from "@/ingestion/connectors/nlrb/recentFilingsCsv";
 
 export interface JobContext { sql: postgres.Sql; jobId: string; kind: "scheduled" | "manual"; data?: Record<string, unknown> }
@@ -48,6 +49,22 @@ export const JOBS: JobDef[] = [
     inactiveReason: () => null,
     expireInSeconds: 3600,
     run: async ({ sql }) => nightlyReconcile(sql),
+  },
+  {
+    name: "nlrb-case-pages",
+    description: "NLRB case pages: participants, unions on petitions, counsel (dated by first observation), latest docket",
+    inactiveReason: () => null,
+    expireInSeconds: 1800,
+    run: async ({ sql }) => {
+      try {
+        const r = await syncCasePages(sql, { budget: Number(process.env.CASE_PAGES_PER_RUN ?? 80) });
+        if (r.status === "failed") throw new Error(r.error ?? "Case-page crawl failed");
+        return { runId: r.runId, ...r.report };
+      } catch (e) {
+        if (e instanceof CasePagesLockedError) throw new NonRetryable(e.message);
+        throw e;
+      }
+    },
   },
   // On-demand only (no job_schedules row): heavy work moved off the web instance.
   {

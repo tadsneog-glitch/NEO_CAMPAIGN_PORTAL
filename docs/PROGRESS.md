@@ -165,3 +165,30 @@
   - no union named on open petitions;
   - unfair labor practice (C) cases need their own export;
   - automated download not verified.
+
+## 2026-12-01 — NLRB case-page connector (counsel, unions on petitions, docket)
+- **Checked first:** NLRB's `robots.txt` allows `/case/` pages, and 20 real pages were profiled.
+- **Contract:** docs/SOURCES/nlrb-case-pages.md.
+- **Owner decisions:**
+  - lawyer records are strict and accrue going forward: counsel is credited only for elections after we first observed them listed;
+  - the crawl does open cases daily, then a slow backfill of about 1,000 closed cases a day.
+- **Built:**
+  - page parser with layout-drift detection, treating NLRB's "data is not available" as an empty section;
+  - hourly worker job with a lease;
+  - migration 0011: `case_participants` (public; city/state only, no addresses or phones), `case_page_checks` (staff), repeat-safe keys for counsel and docket rows.
+- **Fills:**
+  - union names on new petitions;
+  - the legal representative column (employer counsel with "listed since" date);
+  - recent docket entries.
+- **Lawyer-record column:** still "insufficient verified data" until observed counsel reaches an election.
+- **Bug caught in the live check and fixed:**
+  - the "Petitioner" side is the employer in RM cases and usually an individual in RD cases, so a side's role now comes from who is listed on it;
+  - verified on real RC, RM and RD pages.
+- **Tests:** 135 passing, including strict attribution (counsel seen after an election isn't credited; counsel seen before it is), withdrawals, unions only filled when missing, 404s, layout drift and the RM/RD side rules.
+- **Employer phone numbers (owner request).** The crawler keeps the phone number NLRB lists for the employer, its additional-service contacts and employer-side counsel, in the staff-only `employer_contacts` table (migration 0012), shown in a staff-only box on the case page.
+  - Union, union-counsel and individual-petitioner numbers are never stored.
+  - Verified on live RC, RM and RD pages, with no numbers in anonymous pages or the CSV export.
+- **Date bug found and fixed (live on the site until this deploy).** Postgres `date` columns came back as UTC-midnight JS Dates, so every calendar date showed one day early in Eastern time (filed Nov 25 → "Nov 24"). It also broke the counsel-versus-election date comparison on case pages.
+  - The site's DB client now returns `date` as `YYYY-MM-DD` text.
+  - Stored win/loss records were not affected (computed with `::text` dates).
+- **Tests:** 138 passing.

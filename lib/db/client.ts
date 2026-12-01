@@ -8,6 +8,14 @@ import postgres from "postgres";
 
 let client: postgres.Sql | null = null;
 
+/**
+ * Return Postgres `date` columns (OID 1082) as plain "YYYY-MM-DD" strings. By
+ * default they become JS Dates at UTC midnight, which displayed one calendar day
+ * early in America/New_York (e.g. a case filed Nov 25 showed "Nov 24") and broke
+ * string comparisons such as counsel appearance vs election date.
+ */
+export const DATE_ONLY = { to: 1082, from: [1082], serialize: (x: string) => x, parse: (x: string) => x };
+
 export function hasDatabase(): boolean {
   return Boolean(process.env.DATABASE_URL);
 }
@@ -20,6 +28,7 @@ export function db(): postgres.Sql {
     idle_timeout: 20,
     prepare: process.env.DATABASE_PREPARE !== "false", // set false behind Supabase's transaction pooler
     onnotice: () => {},
+    types: { dateOnly: DATE_ONLY },
   });
   return client;
 }
