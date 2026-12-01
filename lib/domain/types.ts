@@ -72,6 +72,8 @@ export interface NlrbCase {
   caseType: CaseType;
   category: CaseCategory;
   status: CaseStatus;
+  /** The source's own status wording when it adds detail, e.g. "Open - Blocked". */
+  statusDetail?: string | null;
   employer: { legalName: string | null; dba: string | null; orgId: string | null };
   unions: UnionParty[];
   /** Required explanation when `unions` is empty. */

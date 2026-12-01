@@ -17,7 +17,8 @@ const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : s(v));
 const SORT_SQL: Record<CaseQuery["sort"], string> = {
   employer: "lower(c.employer_legal_name)",
   union: "(select lower(coalesce(lo.name, po.name)) from case_unions cu left join organizations lo on lo.id = cu.local_org_id left join organizations po on po.id = cu.parent_org_id where cu.case_number = c.case_number order by cu.position limit 1)",
-  employees: "(select case when bool_and(proposed_count is not null) then sum(proposed_count) end from bargaining_units b where b.case_number = c.case_number)",
+  // The petitioned unit's size (case search export) when known; otherwise the sum across units if all are reported.
+  employees: "coalesce((select proposed_count from bargaining_units b where b.case_number = c.case_number and b.unit_id = 'petition'), (select case when bool_and(proposed_count is not null) then sum(proposed_count) end from bargaining_units b where b.case_number = c.case_number))",
   location: "lower(c.state || ' ' || coalesce(c.city, ''))",
   counsel: "(select lower(o.name) from representation_assignments ra join organizations o on o.id = ra.firm_org_id where ra.case_number = c.case_number and ra.party_role = 'employer' and ra.verified and ra.withdrew_on is null limit 1)",
   unionRecord: "(select ra.win_pct from case_unions cu join record_aggregates ra on ra.subject_id = coalesce(cu.local_org_id, cu.parent_org_id) and ra.subject_kind = case when cu.local_org_id is null then 'parent' else 'local' end and ra.year = $YEAR where cu.case_number = c.case_number and ra.denominator > 0 order by cu.position limit 1)",
@@ -86,6 +87,7 @@ async function loadCases(numbers: string[]): Promise<NlrbCase[]> {
     return [n, {
       caseNumber: n, name: c.name as string, caseType: c.case_type as string, category: c.category as NlrbCase["category"],
       status: c.status as NlrbCase["status"],
+      statusDetail: s(c.status_detail),
       employer: { legalName: s(c.employer_legal_name), dba: s(c.employer_dba), orgId: s(c.employer_org_id) },
       unions: (N.get(n) ?? []).map((u): UnionParty => ({ local: org(u.local_org_id, u.local_name, "union_local"), parent: org(u.parent_org_id, u.parent_name, "union_parent"), verified: u.verified as boolean })),
       unionNotApplicable: (N.get(n) ?? []).length ? null : "No union named in the source record",

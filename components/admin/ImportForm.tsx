@@ -1,8 +1,13 @@
 "use client";
 import { useState } from "react";
 
-interface Preview { report: { rows: number; byResultType: Record<string, number>; byReviewReason: Record<string, number>; identicalDuplicatesDropped: number; conflictingDuplicateGroups: number; dateBasis: string };
+interface ElectionPreview { kind: "election_results"; report: { rows: number; byResultType: Record<string, number>; byReviewReason: Record<string, number>; identicalDuplicatesDropped: number; conflictingDuplicateGroups: number; dateBasis: string };
   fileSha256: string; newRows: number; existingRows: number; previousRowsIn: number | null; volumeDrop: boolean }
+interface FilingsPreview { kind: "recent_filings"; report: { rows: number; cases: number; byCaseType: Record<string, number>; byStatus: Record<string, number>; open: number; withEmployees: number;
+  byReviewReason: Record<string, number>; identicalDuplicatesDropped: number; conflictingDuplicateGroups: number; exportedAt: string | null };
+  fileSha256: string; newCases: number; existingCases: number; newOpenCases: number; previousRowsIn: number | null; volumeDrop: boolean }
+type Preview = ElectionPreview | FilingsPreview;
+const list = (o: Record<string, number>) => <ul>{Object.entries(o).map(([k, v]) => <li key={k}>{k.replaceAll("_", " ")}: {v.toLocaleString()}</li>)}</ul>;
 
 export function ImportForm() {
   const [file, setFile] = useState<File | null>(null);
@@ -42,7 +47,7 @@ export function ImportForm() {
   return (
     <div className="stack">
       <div className="card stack">
-        <div><label htmlFor="csv">CSV file</label><small className="muted" id="csv-hint">NLRB downloads may have no .csv ending; choose the file anyway. Its columns are checked before anything is written.</small><input id="csv" type="file" aria-describedby="csv-hint" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setPreview(null); setResult(null); setStaged(null); }} /></div>
+        <div><label htmlFor="csv">CSV file</label><small className="muted" id="csv-hint">Accepts the NLRB Election Results export and the Recent Filings (case search) export; the type is detected from its columns. Files may have no .csv ending. Columns are checked before anything is written.</small><input id="csv" type="file" aria-describedby="csv-hint" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setPreview(null); setResult(null); setStaged(null); }} /></div>
         <div className="row">
           <button className="btn" type="button" disabled={!file || busy} onClick={() => send("preview")}>{busy && !preview ? "Reading…" : "Preview"}</button>
           <button className="btn secondary" type="button" disabled={!file || busy} onClick={stage} aria-describedby="stage-hint">Stage for review (no import)</button>
@@ -55,12 +60,22 @@ export function ImportForm() {
       {preview && (
         <section className="card stack" aria-labelledby="pv">
           <h2 id="pv">Preview (nothing written yet)</h2>
-          <p>{preview.report.rows.toLocaleString()} rows · {preview.newRows.toLocaleString()} new · {preview.existingRows.toLocaleString()} already stored · {preview.report.identicalDuplicatesDropped} exact duplicates dropped · {preview.report.conflictingDuplicateGroups} conflicting duplicate groups</p>
-          <p className="muted">Date basis: {preview.report.dateBasis}</p>
-          <div className="grid grid-2">
-            <div><h3>By result</h3><ul>{Object.entries(preview.report.byResultType).map(([k, v]) => <li key={k}>{k.replaceAll("_", " ")}: {v.toLocaleString()}</li>)}</ul></div>
-            <div><h3>Held for review</h3><ul>{Object.entries(preview.report.byReviewReason).map(([k, v]) => <li key={k}>{k.replaceAll("_", " ")}: {v.toLocaleString()}</li>)}</ul></div>
-          </div>
+          {preview.kind === "recent_filings" ? (<>
+            <p><strong>NLRB Recent Filings (case search) export</strong>{preview.report.exportedAt ? `, exported ${new Date(preview.report.exportedAt).toLocaleString("en-US", { timeZone: "America/New_York" })} ET` : ""}</p>
+            <p>{preview.report.rows.toLocaleString()} rows · {preview.report.cases.toLocaleString()} cases · {preview.newCases.toLocaleString()} new · {preview.existingCases.toLocaleString()} already stored · {preview.report.open.toLocaleString()} open ({preview.newOpenCases.toLocaleString()} not yet in the portal) · {preview.report.withEmployees.toLocaleString()} with a unit size · {preview.report.identicalDuplicatesDropped} exact duplicates dropped · {preview.report.conflictingDuplicateGroups} conflicting duplicate groups</p>
+            <div className="grid grid-2">
+              <div><h3>By case type</h3>{list(preview.report.byCaseType)}<h3>By status</h3>{list(preview.report.byStatus)}</div>
+              <div><h3>Held for review</h3>{Object.keys(preview.report.byReviewReason).length ? list(preview.report.byReviewReason) : <p className="muted">None</p>}</div>
+            </div>
+          </>) : (<>
+            <p><strong>NLRB Election Results export</strong></p>
+            <p>{preview.report.rows.toLocaleString()} rows · {preview.newRows.toLocaleString()} new · {preview.existingRows.toLocaleString()} already stored · {preview.report.identicalDuplicatesDropped} exact duplicates dropped · {preview.report.conflictingDuplicateGroups} conflicting duplicate groups</p>
+            <p className="muted">Date basis: {preview.report.dateBasis}</p>
+            <div className="grid grid-2">
+              <div><h3>By result</h3>{list(preview.report.byResultType)}</div>
+              <div><h3>Held for review</h3>{list(preview.report.byReviewReason)}</div>
+            </div>
+          </>)}
           {preview.volumeDrop && (
             <div className="notice warn" role="alert">
               This file has far fewer rows than the last import ({preview.previousRowsIn?.toLocaleString()}). That can mean a partial download.
@@ -73,7 +88,7 @@ export function ImportForm() {
       {result && (
         <section className="card" role="status" aria-labelledby="rs">
           <h2 id="rs">Import queued</h2>
-          <p>The background worker is importing this file (upload #{String(result.uploadId)}), then recalculating win/loss records. This usually takes a few minutes.</p>
+          <p>The background worker is importing this file (upload #{String(result.uploadId)}){result.kind === "recent_filings" ? "" : ", then recalculating win/loss records"}. This usually takes a few minutes.</p>
           <p>Follow it under <a href="/admin">Admin → Recent ingestion runs</a>. If no worker is running, it waits until one starts.</p>
         </section>
       )}

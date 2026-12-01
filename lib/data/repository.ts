@@ -55,8 +55,12 @@ function buildRow(c: NlrbCase, year: number, results: ElectionResult[], map: Map
     attorney: a.attorneyId ? counselRecord({ kind: "attorney", id: a.attorneyId, label: a.attorneyName ?? "" }, results, map, year) : null,
     firm: a.firm ? counselRecord({ kind: "firm", id: a.firm.id, label: a.firm.name }, results, map, year) : null,
   }));
+  // The petitioned unit (case search export) is the proposed bargaining unit; election
+  // voting units (A–D) carry eligible voters, not a proposed count.
+  const petition = c.units.find((u) => u.id === "petition");
   const counts = c.units.map((u) => u.proposedCount);
-  const totalProposed = counts.length && counts.every((n) => n !== null) ? (counts as number[]).reduce((a, b) => a + b, 0) : null;
+  const totalProposed = petition ? petition.proposedCount
+    : counts.length && counts.every((n) => n !== null) ? (counts as number[]).reduce((a, b) => a + b, 0) : null;
   return { c, unionRecords, counselRecords, totalProposed };
 }
 

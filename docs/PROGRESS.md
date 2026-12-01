@@ -149,3 +149,19 @@
 - **Congress:** finish the 119th bootstrap, then the 118th (`npm run job -- congress-bills --congress 118 --budget 18000` as a one-off Render job).
 - **Not built:** NLRB case-search connector (needs a sample export), news/social connectors, Federal Register/eCFR/state legislation, counsel (attorney/firm) data source.
 - **Still to measure in production:** Render one-off job memory (Render metrics weren't read), and whether the scheduled worker runs the 03:17 ET nightly reconcile cleanly on the new code.
+
+## 2026-12-01 — NLRB Recent Filings (case search) connector
+- The owner staged the real export (58,053 rows) through the new "Stage for review" upload (PR #9). Profile and contract are in docs/SOURCES/nlrb-recent-filings.md.
+- New connector and import job, with the election import's safeguards: strict columns, lease, volume-drop hold, idempotent upserts, no deletions, review queue. Status changes are guarded by export time (`status_as_of`, migration 0010), so neither importer can roll a newer status back with an older file.
+- The admin importer detects the export type. The worker imports either one.
+- **Column 3 (employees)** now shows the petitioned unit's size from "No. of Employees", labelled with source and date. The case page shows the petitioned unit, its description and the NLRB status detail (e.g. "Open - Blocked").
+- **Verified locally with the real file:**
+  - 58,050 cases (885 open, 30 blocked), 57,640 with a unit size, 4 negative counts held for review;
+  - about 7 s through the worker, peak about 310 MB;
+  - a replay inserts and updates nothing.
+- **Tests:** 124 passing (connector unit tests; database tests for import, replay, the status as-of guard across both importers, drift, volume drop and worker dispatch).
+- **Expected effect in production:** about 24,857 new cases, including 578 open (353 RC) new petitions not yet in the portal.
+- **Gaps:**
+  - no union named on open petitions;
+  - unfair labor practice (C) cases need their own export;
+  - automated download not verified.
