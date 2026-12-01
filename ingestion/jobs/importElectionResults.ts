@@ -2,7 +2,7 @@
  * Import an NLRB Election Results CSV into Postgres.
  *
  * Guarantees:
- *  - One import at a time (advisory lock); a concurrent attempt fails fast.
+ *  - One import at a time (expiring lease, see lease.ts); a concurrent attempt fails fast.
  *  - Schema drift, empty files and malformed CSV abort before any write.
  *  - A large volume drop versus the last successful run is held for admin
  *    confirmation instead of being applied.
@@ -14,12 +14,13 @@
  */
 import { createHash } from "node:crypto";
 import type postgres from "postgres";
+import { acquireLease, LeaseHeldError, type Lease } from "@/ingestion/jobs/lease";
 import { aliasCandidates, normalize, normName, SchemaDriftError, type AliasMap, type NormalizedElection } from "@/ingestion/connectors/nlrb/electionResultsCsv";
 import { computeAllRecords } from "@/lib/records/aggregate";
 import type { ElectionResult, RepresentationAssignment } from "@/lib/domain/types";
 
 export const SOURCE_ID = "nlrb-election-results";
-const LOCK_KEY = 72_610_001; // arbitrary constant for pg_try_advisory_lock
+const LEASE = "import:nlrb-election-results";
 
 export interface ImportOptions {
   triggeredBy?: string | null;
@@ -81,9 +82,9 @@ export async function previewImport(sql: postgres.Sql, text: string) {
 export async function importElectionResults(sql: postgres.Sql, text: string, opts: ImportOptions = {}): Promise<ImportOutcome> {
   const now = opts.now ?? new Date();
   const fileSha256 = sha256(text);
-  const reserved = await sql.reserve();
-  const [{ locked }] = await reserved<{ locked: boolean }[]>`select pg_try_advisory_lock(${LOCK_KEY}) as locked`;
-  if (!locked) { reserved.release(); throw new ImportLockedError(); }
+  let lease: Lease;
+  try { lease = await acquireLease(sql, LEASE); }
+  catch (e) { if (e instanceof LeaseHeldError) throw new ImportLockedError(); throw e; }
 
   const [{ id: runId }] = await sql<{ id: number }[]>`
     insert into ingestion_runs (source_id, kind, status, file_sha256, triggered_by)
@@ -132,8 +133,7 @@ export async function importElectionResults(sql: postgres.Sql, text: string, opt
   } catch (e) {
     return await finish({ status: "failed", rowsIn: 0, inserted: 0, unchanged: 0, reviewItems: 0, report: null, error: (e as Error).message });
   } finally {
-    await reserved`select pg_advisory_unlock(${LOCK_KEY})`;
-    reserved.release();
+    await lease.release();
   }
 }
 

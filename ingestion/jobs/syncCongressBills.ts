@@ -6,7 +6,8 @@
  * bills → upsert in one transaction per page → advance the checkpoint.
  *
  * Guarantees:
- *  - One run at a time (advisory lock).
+ *  - One run at a time (expiring lease, see lease.ts); the lease is checked
+ *    before every commit, so a run that lost it stops instead of overlapping.
  *  - Windows overlap the previous one by OVERLAP_MS, and consecutive pages
  *    overlap by PAGE_OVERLAP items, so a shifting list cannot skip a bill.
  *  - Idempotent upserts keyed on the official bill identity; replay adds nothing.
@@ -18,6 +19,7 @@
  *    unpublished and go to the review queue.
  */
 import type postgres from "postgres";
+import { acquireLease, LeaseHeldError, LeaseLostError, type Lease, type LeaseOptions } from "@/ingestion/jobs/lease";
 import { BudgetExhaustedError, CongressApiError, CongressClient, MissingCredentialsError, type ClientOptions } from "@/ingestion/connectors/congress/client";
 import {
   BillDetailSchema, BillListSchema, CongressSchemaDriftError, TextVersionsSchema, billKey, currentCongress,
@@ -25,7 +27,7 @@ import {
 } from "@/ingestion/connectors/congress/bills";
 
 export const SOURCE_ID = "congress-api";
-const LOCK_KEY = 72_610_002;
+const LEASE = "sync:congress-bills";
 const PAGE_SIZE = 250;
 const PAGE_OVERLAP = 10;
 const BATCH_SIZE = 25;
@@ -57,6 +59,7 @@ export interface SyncOptions {
   now?: Date;
   jobId?: string | null;
   kind?: "scheduled" | "manual";
+  lease?: LeaseOptions;            // tests shorten the lease timings
 }
 
 export interface PartitionReport {
@@ -87,9 +90,10 @@ export async function syncCongressBills(sql: postgres.Sql, opts: SyncOptions = {
     throw e;
   }
 
-  const reserved = await sql.reserve();
-  const [{ locked }] = await reserved<{ locked: boolean }[]>`select pg_try_advisory_lock(${LOCK_KEY}) as locked`;
-  if (!locked) { reserved.release(); throw new SyncLockedError(); }
+  let lease: Lease;
+  try { lease = await acquireLease(sql, LEASE, opts.lease); }
+  catch (e) { if (e instanceof LeaseHeldError) throw new SyncLockedError(); throw e; }
+  const assertHeld = () => lease.assertHeld();
 
   const cur = currentCongress(now);
   const congresses = opts.congresses ?? [cur, cur - 1];
@@ -101,12 +105,12 @@ export async function syncCongressBills(sql: postgres.Sql, opts: SyncOptions = {
   let error: string | null = null, status: SyncOutcome["status"] = "succeeded";
   try {
     for (const congress of congresses) {
-      const rep = await syncPartition(sql, client, congress, runId, now, partitions);
+      const rep = await syncPartition(sql, client, congress, runId, now, partitions, assertHeld);
       if (!rep.complete) { status = "partial"; break; } // budget exhausted: resume next run
     }
   } catch (e) {
     status = "failed";
-    error = e instanceof CongressSchemaDriftError || e instanceof CongressApiError ? e.message : `Unexpected error: ${(e as Error).message}`;
+    error = e instanceof CongressSchemaDriftError || e instanceof CongressApiError || e instanceof LeaseLostError ? e.message : `Unexpected error: ${(e as Error).message}`;
   } finally {
     const tot = (k: keyof PartitionReport) => partitions.reduce((s, p) => s + (p[k] as number), 0);
     const runStatus = status === "failed" ? "failed" : "succeeded"; // a partial run succeeded at what it did
@@ -120,8 +124,7 @@ export async function syncCongressBills(sql: postgres.Sql, opts: SyncOptions = {
     }
     await sql`insert into audit_events (actor, action, target, detail) values (null, ${`sync.${status}`}, ${`ingestion_run:${runId}`},
       ${sql.json({ source: SOURCE_ID, requests: client.requests, error } as never)})`;
-    await reserved`select pg_advisory_unlock(${LOCK_KEY})`;
-    reserved.release();
+    await lease.release();
   }
   return { status, runId, requests: client.requests, partitions, error };
 }
@@ -153,7 +156,7 @@ async function fetchBill(client: CongressClient, apiPath: string, id: string, no
 
 const idFromApiPath = (p: string) => { const [, c, t, n] = p.split("/"); return billKey(Number(c), t, n).id; };
 
-async function syncPartition(sql: postgres.Sql, client: CongressClient, congress: number, runId: number, now: Date, reports: PartitionReport[]): Promise<PartitionReport> {
+async function syncPartition(sql: postgres.Sql, client: CongressClient, congress: number, runId: number, now: Date, reports: PartitionReport[], assertHeld: () => void): Promise<PartitionReport> {
   const prev = await loadCursor(sql, congress);
   // Resume an unfinished window, or open a new one overlapping the last completed window.
   let cursor: Cursor;
@@ -254,6 +257,7 @@ async function syncPartition(sql: postgres.Sql, client: CongressClient, congress
           failure = o.err; break;
         }
         const lastBatch = b + BATCH_SIZE >= page.bills.length;
+        assertHeld(); // never commit after another run may have taken over
         await sql.begin(async (tx) => {
           await writeFetched(tx, fetched, rep, runId, now, done);
           const next = offset + processed;
