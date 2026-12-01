@@ -11,6 +11,20 @@ export function ImportForm() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [allowDrop, setAllowDrop] = useState(false);
+  const [staged, setStaged] = useState<{ uploadId: number; fileName: string | null; bytes: number } | null>(null);
+
+  /** Store the file for examination only (e.g. a new NLRB export type); nothing is imported. */
+  async function stage() {
+    if (!file) return;
+    setBusy(true); setError(""); setStaged(null);
+    const body = new FormData();
+    body.set("file", file); body.set("mode", "stage");
+    const res = await fetch("/api/admin/import", { method: "POST", body });
+    const j = await res.json().catch(() => ({ error: "Unexpected response." }));
+    setBusy(false);
+    if (!res.ok) { setError(j.error ?? "Failed."); return; }
+    setStaged(j.staged);
+  }
 
   async function send(mode: "preview" | "commit") {
     if (!file) return;
@@ -28,8 +42,13 @@ export function ImportForm() {
   return (
     <div className="stack">
       <div className="card stack">
-        <div><label htmlFor="csv">CSV file</label><small className="muted" id="csv-hint">NLRB downloads may have no .csv ending; choose the file anyway. Its columns are checked before anything is written.</small><input id="csv" type="file" aria-describedby="csv-hint" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setPreview(null); setResult(null); }} /></div>
-        <div className="row"><button className="btn" type="button" disabled={!file || busy} onClick={() => send("preview")}>{busy && !preview ? "Reading…" : "Preview"}</button></div>
+        <div><label htmlFor="csv">CSV file</label><small className="muted" id="csv-hint">NLRB downloads may have no .csv ending; choose the file anyway. Its columns are checked before anything is written.</small><input id="csv" type="file" aria-describedby="csv-hint" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setPreview(null); setResult(null); setStaged(null); }} /></div>
+        <div className="row">
+          <button className="btn" type="button" disabled={!file || busy} onClick={() => send("preview")}>{busy && !preview ? "Reading…" : "Preview"}</button>
+          <button className="btn secondary" type="button" disabled={!file || busy} onClick={stage} aria-describedby="stage-hint">Stage for review (no import)</button>
+        </div>
+        <small className="muted" id="stage-hint">For other NLRB exports (for example Recent Filings): stores the file so its format can be examined. Nothing is imported or published.</small>
+        {staged && <p className="notice" role="status">Staged as upload #{staged.uploadId}{staged.fileName ? ` (${staged.fileName})` : ""}, {(staged.bytes / 1e6).toFixed(1)} MB. Nothing was imported.</p>}
         <p role="status" aria-live="polite">{busy ? "Working… large files can take a minute." : ""}</p>
         {error && <p className="notice warn" role="alert">{error}</p>}
       </div>

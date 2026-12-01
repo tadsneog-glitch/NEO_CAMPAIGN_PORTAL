@@ -82,4 +82,13 @@ describe.skipIf(!ADMIN_URL)("election results import job", () => {
     expect(await count("record_aggregates")).toBeGreaterThan(0);
     await expect(importUploaded(sql, Number(up.id))).rejects.toThrow(/not waiting/);
   });
+
+  it("a staged upload is stored but never imported by the worker", async () => {
+    const f = "Name,Case Number,Region Assigned\nExample,00-RC-999999,Region 00\n";
+    const [up] = await sql`insert into import_uploads (source_id, file_sha256, content, status, file_name)
+      values ('nlrb-case-search', ${fileSha256(f)}, ${f}, 'staged', 'recent_filings.csv') returning id`;
+    await expect(importUploaded(sql, Number(up.id))).rejects.toThrow(/not waiting/);
+    const [row] = await sql`select status, length(content) n from import_uploads where id = ${up.id}`;
+    expect(row).toMatchObject({ status: "staged", n: f.length });
+  });
 });

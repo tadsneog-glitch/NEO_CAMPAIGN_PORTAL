@@ -8,7 +8,10 @@ import { enqueueManualRun } from "@/jobs/worker";
 export const maxDuration = 300;
 const MAX_BYTES = 120 * 1024 * 1024; // NLRB caps exports at 100,000 rows
 
-/** Staff CSV import: mode=preview (no writes) or mode=commit (requires the previewed file hash). */
+/**
+ * Staff CSV import: mode=preview (no writes), mode=commit (requires the previewed file
+ * hash), or mode=stage (store any NLRB export for examination; never imported).
+ */
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return NextResponse.json({ error: "Bad origin." }, { status: 403 });
   const u = await getSessionUser();
@@ -19,6 +22,15 @@ export async function POST(req: Request) {
   const file = form?.get("file");
   if (!(file instanceof File)) return NextResponse.json({ error: "Choose a CSV file." }, { status: 400 });
   const text = await file.text();
+  if (form!.get("mode") === "stage") {
+    if (!text.trim()) return NextResponse.json({ error: "The file is empty." }, { status: 400 });
+    const name = file.name.replace(/[^\w.\- ()]/g, "_").slice(0, 200) || null;
+    const [up] = await db()<{ id: number }[]>`insert into import_uploads (source_id, file_sha256, content, uploaded_by, status, file_name)
+      values ('nlrb-case-search', ${fileSha256(text)}, ${text}, ${u!.id}, 'staged', ${name}) returning id`;
+    await db()`insert into audit_events (actor, action, target, detail) values (${u!.id}, 'upload.staged', ${`import_upload:${up.id}`},
+      ${db().json({ fileName: name, bytes: text.length })})`;
+    return NextResponse.json({ staged: { uploadId: up.id, fileName: name, bytes: text.length } });
+  }
   try {
     if (form!.get("mode") === "commit") {
       // Same check as re-running the preview, without parsing the file twice.
