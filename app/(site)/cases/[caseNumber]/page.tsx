@@ -100,6 +100,11 @@ export default async function CasePage(props: PageProps<"/cases/[caseNumber]">) 
             ))}
           </ul>
         )}
+        {c.chargeWorkersEmployed && (
+          <p>Workers employed, as stated on the charge: <strong>{fmtCount(c.chargeWorkersEmployed.value)}</strong>
+            <span className="cell-sub">{c.chargeWorkersEmployed.source}{c.chargeWorkersEmployed.asOf ? `, export of ${fmtDate(c.chargeWorkersEmployed.asOf)}` : ""}. This is the charging party&apos;s figure, not verified, and may cover one establishment. It is not a bargaining unit.</span>
+          </p>
+        )}
         <p className="muted">Company-wide headcount: {c.companyHeadcount ? `${fmtCount(c.companyHeadcount.value)} (${c.companyHeadcount.source})` : "not verified"}. This is separate from the unit size.</p>
       </section>
 

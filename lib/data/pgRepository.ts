@@ -9,6 +9,7 @@ import type { Article, ElectionResult, LegalItem, NlrbCase, Organization, Repres
 import { CASE_TYPE_GROUPS, CaseQuery } from "@/lib/data/query";
 import { BASIS_LABEL, coversElection, currentRecordYear, RecordSummary } from "@/lib/records/methodology";
 import type { CasePage, CaseRow } from "@/lib/data/repository";
+import { chargeWorkers } from "@/lib/data/chargeWorkers";
 
 type Row = Record<string, unknown>;
 const s = (v: unknown) => (v === null || v === undefined ? null : String(v));
@@ -90,10 +91,13 @@ async function loadCases(numbers: string[]): Promise<NlrbCase[]> {
       statusDetail: s(c.status_detail),
       employer: { legalName: s(c.employer_legal_name), dba: s(c.employer_dba), orgId: s(c.employer_org_id) },
       unions: (N.get(n) ?? []).map((u): UnionParty => ({ local: org(u.local_org_id, u.local_name, "union_local"), parent: org(u.parent_org_id, u.parent_name, "union_parent"), verified: u.verified as boolean })),
-      unionNotApplicable: (N.get(n) ?? []).length ? null : "No union named in the source record",
+      unionNotApplicable: (N.get(n) ?? []).length ? null : c.category === "ulp"
+        ? "Unfair labor practice charge: the case-search export names no union; charging and charged parties are listed on the case page"
+        : "No union named in the source record",
       units: (U.get(n) ?? []).map((u) => ({ id: u.unit_id as string, description: s(u.description), proposedCount: (u.proposed_count as number) ?? null,
         countSource: s(u.count_source), countAsOf: s(u.count_as_of), eligibleVoters: (u.eligible_voters as number) ?? null })),
       companyHeadcount: null,
+      chargeWorkersEmployed: chargeWorkers(c),
       locations: locations.length ? locations : c.city || c.state ? [{ facility: null, city: s(c.city), state: s(c.state) }] : [],
       region: c.region_number ? { number: c.region_number as string, name: (c.region_name as string) ?? "" } : null,
       representatives: (R.get(n) ?? []).map(toAssignment),

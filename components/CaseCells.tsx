@@ -43,7 +43,16 @@ export function UnionCell({ r }: { r: CaseRow }) {
 
 export function EmployeesCell({ r }: { r: CaseRow }) {
   const units = r.c.units;
-  if (!units.length) return <NA why="No bargaining unit (not a representation case or not reported)" />;
+  if (!units.length) {
+    const w = r.c.chargeWorkersEmployed;
+    if (r.c.category === "ulp") return (
+      <>
+        <NA why="No bargaining unit: unfair labor practice charge" />
+        {w && <span className="cell-sub">Charge states {fmtCount(w.value)} workers employed (charging party&apos;s figure, not verified; not a unit size)</span>}
+      </>
+    );
+    return <NA why="No bargaining unit (not a representation case or not reported)" />;
+  }
   const petition = units.find((u) => u.id === "petition");
   const voters = units.filter((u) => u.eligibleVoters !== null);
   if (petition) {

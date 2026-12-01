@@ -59,7 +59,7 @@ export const JOBS: JobDef[] = [
     expireInSeconds: 1800,
     run: async ({ sql }) => {
       try {
-        const r = await syncCasePages(sql, { budget: Number(process.env.CASE_PAGES_PER_RUN ?? 80) });
+        const r = await syncCasePages(sql, { budget: Number(process.env.CASE_PAGES_PER_RUN ?? 80), ulpBudget: Number(process.env.CASE_PAGES_ULP_PER_RUN ?? 0) });
         if (r.status === "failed") throw new Error(r.error ?? "Case-page crawl failed");
         return { runId: r.runId, ...r.report };
       } catch (e) {

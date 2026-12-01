@@ -1,9 +1,14 @@
 /**
  * Crawl NLRB case pages for participants, counsel and recent docket entries.
  *
- * Selection per run (owner decision 2026-12-01): every open case about daily,
- * then closed cases never checked, newest filing first (backfill), up to the
- * run's page budget. Pages are requested one at a time with a fixed delay.
+ * Selection per run (owner decision 2026-12-01): every open representation case
+ * about daily, then closed representation cases never checked, newest filing first
+ * (backfill), up to the run's page budget. Unfair labor practice (C) cases are far
+ * more numerous (about 24,000 open), so they get their own separate allowance per
+ * run (ulpBudget, CASE_PAGES_ULP_PER_RUN, default 0 = off): never-checked open
+ * charges newest first, then the least recently checked. It is added to the
+ * budget, so it never delays representation cases. Pages are requested one at a
+ * time with a fixed delay.
  *
  * Counsel attribution (owner decision: strict, going forward): an attorney's
  * appearance date is the date the portal FIRST saw them listed on the case
@@ -36,6 +41,7 @@ export interface CrawlOptions {
   budget?: number;            // pages per run (default 80; hourly ⇒ ~1,900/day)
   delayMs?: number;           // between requests (default 3000)
   openRecheckHours?: number;  // default 20
+  ulpBudget?: number;         // extra pages per run for open ULP charges (default 0 = off)
   fetch?: PageFetch;
   sleep?: (ms: number) => Promise<void>;
   now?: () => Date;
@@ -67,19 +73,23 @@ export function isEmployerContact(p: { ptype: string }, role: "employer" | "unio
   return t === "employer" || t === "additional service" || t.includes("legal");
 }
 
-export async function selectDueCases(sql: postgres.Sql, budget: number, openRecheckHours: number): Promise<string[]> {
+export async function selectDueCases(sql: postgres.Sql, budget: number, openRecheckHours: number, ulpBudget = 0): Promise<string[]> {
   const open = await sql<{ case_number: string }[]>`
     select c.case_number from cases c left join case_page_checks k on k.case_number = c.case_number
-    where c.status = 'open' and (k.last_checked_at is null or k.last_checked_at < now() - make_interval(hours => ${openRecheckHours}))
+    where c.status = 'open' and c.category <> 'ulp' and (k.last_checked_at is null or k.last_checked_at < now() - make_interval(hours => ${openRecheckHours}))
       and coalesce(k.consecutive_failures, 0) < 5
     order by k.last_checked_at nulls first, c.filing_date desc nulls last limit ${budget}`;
   const left = budget - open.length;
-  if (left <= 0) return open.map((r) => r.case_number);
-  const closed = await sql<{ case_number: string }[]>`
+  const closed = left <= 0 ? [] : await sql<{ case_number: string }[]>`
     select c.case_number from cases c left join case_page_checks k on k.case_number = c.case_number
-    where c.status <> 'open' and k.case_number is null
+    where c.status <> 'open' and c.category <> 'ulp' and k.case_number is null
     order by c.filing_date desc nulls last, c.case_number desc limit ${left}`;
-  return [...open, ...closed].map((r) => r.case_number);
+  const ulp = ulpBudget <= 0 ? [] : await sql<{ case_number: string }[]>`
+    select c.case_number from cases c left join case_page_checks k on k.case_number = c.case_number
+    where c.status = 'open' and c.category = 'ulp' and coalesce(k.consecutive_failures, 0) < 5
+      and (k.last_checked_at is null or k.last_checked_at < now() - make_interval(hours => ${openRecheckHours}))
+    order by k.last_checked_at nulls first, c.filing_date desc nulls last, c.case_number desc limit ${ulpBudget}`;
+  return [...open, ...closed, ...ulp].map((r) => r.case_number);
 }
 
 export async function syncCasePages(sql: postgres.Sql, opts: CrawlOptions = {}): Promise<{ status: "succeeded" | "failed"; runId: number; report: CrawlReport; error: string | null }> {
@@ -96,7 +106,7 @@ export async function syncCasePages(sql: postgres.Sql, opts: CrawlOptions = {}):
   const rep: CrawlReport = { checked: 0, ok: 0, notFound: 0, failed: 0, newCounsel: 0, withdrawn: 0, unionsAdded: 0, docketRows: 0, drift: null };
   let error: string | null = null;
   try {
-    const due = opts.cases ?? await selectDueCases(sql, budget, opts.openRecheckHours ?? 20);
+    const due = opts.cases ?? await selectDueCases(sql, budget, opts.openRecheckHours ?? 20, opts.ulpBudget ?? 0);
     const merged = await mergedFirmTargets(sql); // owner-approved firm merges
     for (const [i, n] of due.entries()) {
       if (i > 0) await sleep(delay);

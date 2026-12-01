@@ -20,6 +20,39 @@ export const COUNT_SOURCE = 'NLRB case search export, "No. of Employees" (petiti
 
 const CATEGORY = (t: string) => (/^(RC|RM|RD|UD|UC|AC)$/.test(t) ? "representation" : t.startsWith("C") ? "ulp" : "other");
 
+/** Rows per category ("representation", "ulp", "other") in a report's byCaseType. */
+export function rowsByCategory(byCaseType: Record<string, number> | null | undefined): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [t, n] of Object.entries(byCaseType ?? {})) out[CATEGORY(t)] = (out[CATEGORY(t)] ?? 0) + n;
+  return out;
+}
+
+export interface VolumeCheck { volumeDrop: boolean; previousRowsIn: number | null; detail: string | null }
+
+/**
+ * Compare each category in this file with the last successful import that contained
+ * that category. Exports are scoped by case type (an open-ULP file and an all-RC file
+ * are different downloads), so a ULP file isn't compared with an RC file, and the
+ * next RC file is still compared with the last RC file. A category is flagged when
+ * it has fewer than half the rows it had last time.
+ */
+export async function checkVolume(sql: postgres.Sql, report: RfReport): Promise<VolumeCheck> {
+  const prevRuns = await sql<{ rows_in: number; by_type: Record<string, number> | null }[]>`
+    select rows_in, report->'byCaseType' as by_type from ingestion_runs
+    where source_id = ${RF_SOURCE_ID} and status = 'succeeded' order by id desc limit 200`;
+  const now = rowsByCategory(report.byCaseType);
+  const drops: string[] = [];
+  let previousRowsIn: number | null = null;
+  for (const [cat, n] of Object.entries(now)) {
+    // Runs recorded before byCaseType existed held representation cases only.
+    const prev = prevRuns.map((r) => (r.by_type ? rowsByCategory(r.by_type)[cat] ?? 0 : cat === "representation" ? r.rows_in : 0)).find((x) => x > 0);
+    if (prev === undefined) continue;
+    previousRowsIn = Math.max(previousRowsIn ?? 0, prev);
+    if (n < prev * 0.5) drops.push(`${cat}: ${n} rows vs ${prev} in the last successful import with ${cat} cases`);
+  }
+  return { volumeDrop: drops.length > 0, previousRowsIn, detail: drops.length ? drops.join("; ") : null };
+}
+
 export interface RfImportOutcome {
   runId: number | null; status: "succeeded" | "failed" | "held"; rowsIn: number; inserted: number; updated: number;
   reviewItems: number; report: RfReport | null; error: string | null;
@@ -33,9 +66,9 @@ export async function previewRecentFilings(sql: postgres.Sql, text: string, file
   const [{ newOpen }] = await sql<{ newOpen: number }[]>`
     select count(*)::int as "newOpen" from unnest(${cases.filter((c) => c.status === "open").map((c) => c.caseNumber)}::text[]) n
     where not exists (select 1 from cases where case_number = n)`;
-  const [prev] = await sql<{ rows_in: number }[]>`select rows_in from ingestion_runs where source_id = ${RF_SOURCE_ID} and status = 'succeeded' order by id desc limit 1`;
+  const v = await checkVolume(sql, report);
   return { kind: "recent_filings" as const, fileSha256: fileSha256(text), report, newCases: cases.length - existing, existingCases: existing, newOpenCases: newOpen,
-    previousRowsIn: prev?.rows_in ?? null, volumeDrop: prev ? report.rows < prev.rows_in * 0.5 : false };
+    previousRowsIn: v.previousRowsIn, volumeDrop: v.volumeDrop, volumeDetail: v.detail };
 }
 
 export async function importRecentFilings(sql: postgres.Sql, text: string, opts: { triggeredBy?: string | null; allowVolumeDrop?: boolean; fileName?: string | null; now?: Date } = {}): Promise<RfImportOutcome> {
@@ -65,10 +98,10 @@ export async function importRecentFilings(sql: postgres.Sql, text: string, opts:
     }
     const { cases, review, report } = parsed;
     if (report.rows === 0) return await finish({ status: "failed", rowsIn: 0, inserted: 0, updated: 0, reviewItems: 0, report, error: "Empty file: nothing was changed." });
-    const [prev] = await sql<{ rows_in: number }[]>`select rows_in from ingestion_runs where source_id = ${RF_SOURCE_ID} and status = 'succeeded' order by id desc limit 1`;
-    if (prev && report.rows < prev.rows_in * 0.5 && !opts.allowVolumeDrop) {
+    const v = await checkVolume(sql, report);
+    if (v.volumeDrop && !opts.allowVolumeDrop) {
       return await finish({ status: "held", rowsIn: report.rows, inserted: 0, updated: 0, reviewItems: 0, report,
-        error: `Volume drop: ${report.rows} rows vs ${prev.rows_in} in the last successful import. Held for admin confirmation.` });
+        error: `Volume drop (${v.detail}). Held for admin confirmation.` });
     }
     const asOf = report.exportedAt ?? now.toISOString();
     let inserted = 0, updated = 0, reviewItems = 0;
@@ -138,7 +171,9 @@ async function writeCases(tx: postgres.TransactionSql, cases: NormalizedFiling[]
 
 /** The petitioned unit ('petition') carries the source's unit description and size. Election units (A–D) are untouched. */
 async function writeUnits(tx: postgres.TransactionSql, cases: NormalizedFiling[], asOf: string) {
-  const rows = cases.filter((x) => x.unitSought || x.employees !== null || x.eligibleVoters !== null).map((x) => ({
+  // A charge's "No. of Employees" is the workforce stated on the charge, not a unit:
+  // it stays in raw_case_search and is shown separately (chargeWorkersEmployed).
+  const rows = cases.filter((x) => CATEGORY(x.caseType) !== "ulp" && (x.unitSought || x.employees !== null || x.eligibleVoters !== null)).map((x) => ({
     case_number: x.caseNumber, unit_id: "petition", description: x.unitSought, proposed_count: x.employees,
     count_source: x.employees !== null ? COUNT_SOURCE : null, count_as_of: x.employees !== null ? asOf.slice(0, 10) : null,
     eligible_voters: x.eligibleVoters,

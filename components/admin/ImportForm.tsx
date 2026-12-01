@@ -5,7 +5,7 @@ interface ElectionPreview { kind: "election_results"; report: { rows: number; by
   fileSha256: string; newRows: number; existingRows: number; previousRowsIn: number | null; volumeDrop: boolean }
 interface FilingsPreview { kind: "recent_filings"; report: { rows: number; cases: number; byCaseType: Record<string, number>; byStatus: Record<string, number>; open: number; withEmployees: number;
   byReviewReason: Record<string, number>; identicalDuplicatesDropped: number; conflictingDuplicateGroups: number; exportedAt: string | null };
-  fileSha256: string; newCases: number; existingCases: number; newOpenCases: number; previousRowsIn: number | null; volumeDrop: boolean }
+  fileSha256: string; newCases: number; existingCases: number; newOpenCases: number; previousRowsIn: number | null; volumeDrop: boolean; volumeDetail?: string | null }
 type Preview = ElectionPreview | FilingsPreview;
 const list = (o: Record<string, number>) => <ul>{Object.entries(o).map(([k, v]) => <li key={k}>{k.replaceAll("_", " ")}: {v.toLocaleString()}</li>)}</ul>;
 
@@ -78,7 +78,9 @@ export function ImportForm() {
           </>)}
           {preview.volumeDrop && (
             <div className="notice warn" role="alert">
-              This file has far fewer rows than the last import ({preview.previousRowsIn?.toLocaleString()}). That can mean a partial download.
+              {"volumeDetail" in preview && preview.volumeDetail
+                ? <>This file has far fewer rows than the last import of the same case category ({preview.volumeDetail}). That can mean a partial download.</>
+                : <>This file has far fewer rows than the last import ({preview.previousRowsIn?.toLocaleString()}). That can mean a partial download.</>}
               <label className="check"><input type="checkbox" checked={allowDrop} onChange={(e) => setAllowDrop(e.target.checked)} /> I confirm this smaller file is intended (nothing is deleted either way)</label>
             </div>
           )}

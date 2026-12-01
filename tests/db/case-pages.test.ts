@@ -36,6 +36,14 @@ describe.skipIf(!ADMIN_URL)("NLRB case-page crawl", () => {
     expect((await selectDueCases(sql, 10, 20)).at(-1)).toBe("00-RC-000001");
   });
 
+  it("leaves unfair labor practice charges out unless a ULP allowance is set, and never at the expense of RC cases", async () => {
+    await importRecentFilings(sql, rfCsv([filing(9, { "Case Number": "00-CA-000009" })]), { fileName: "x--20261130100000" });
+    expect(await selectDueCases(sql, 10, 20)).not.toContain("00-CA-000009");
+    expect((await selectDueCases(sql, 10, 20, 5)).sort()).toEqual(["00-CA-000009", "00-RC-000001", "00-RC-000002", "00-RC-000003"]);
+    expect((await selectDueCases(sql, 2, 20, 1)).length).toBe(3); // 2 RC + 1 ULP: the allowance is extra
+    expect((await selectDueCases(sql, 2, 20, 1)).at(-1)).toBe("00-CA-000009");
+  });
+
   it("records participants, counsel (first observed), unions for petitions, and docket rows", async () => {
     const s = site({
       "00-RC-000002": casePageHtml([union, employerCounsel, { side: "Employer", type: "Employer", name: "Demo Employer 2" }], [["11/02/2026", "Signed RC Petition*", "Petitioner"]]),
