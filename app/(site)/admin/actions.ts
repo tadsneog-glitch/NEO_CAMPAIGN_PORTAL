@@ -102,7 +102,10 @@ export async function runJobNow(f: FormData) {
   const { enqueueManualRun } = await import("@/jobs/worker");
   const name = String(f.get("job") ?? "");
   const job = jobByName(name);
-  if (!job || job.inactiveReason()) redirect(`/admin?queued=unavailable`);
+  // Runnable if a live worker has this job loaded (its prerequisites live on the worker host).
+  const [hb] = await db()<{ ok: boolean }[]>`select exists (select 1 from worker_heartbeats
+    where last_beat_at > now() - interval '5 minutes' and ${name} = any(jobs)) as ok`;
+  if (!job || !hb.ok) redirect(`/admin?queued=unavailable`);
   const id = await enqueueManualRun(process.env.DATABASE_URL!, name, u.id);
   await audit(u.id, "job.run_now", `job:${name}`, { queuedJobId: id });
   redirect(`/admin?queued=${id ? "ok" : "duplicate"}`);
