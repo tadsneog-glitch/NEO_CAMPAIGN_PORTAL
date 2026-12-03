@@ -76,6 +76,22 @@ describe.skipIf(!ADMIN_URL)("NLRB case-page crawl", () => {
     expect(rows.map((r) => [r.subject_kind, r.wins, r.losses])).toEqual([["attorney", 0, 1], ["firm", 0, 1]]); // employer-side loss
   });
 
+  it("an NLRB side mix-up (union under the Employer heading) holds counsel for review instead of guessing", async () => {
+    // As on 18-RC-400197: the union and a management firm's lawyer under "Employer", the employer under "Petitioner".
+    await importRecentFilings(sql, rfCsv([filing(4)]), { fileName: "x--20261130110000", allowVolumeDrop: true });
+    const mixed = casePageHtml([
+      { side: "Employer", type: "Union", name: "Demo Teamsters Local 9" },
+      { side: "Employer", type: "Legal Representative", name: "Roe, Sam", firm: "Mixup Partners LLP" },
+      { side: "Petitioner", type: "Employer", name: "Demo Employer 4" },
+    ]);
+    const r = await syncCasePages(sql, { fetch: site({ "00-RC-000004": mixed }).fetch, sleep: noSleep, cases: ["00-RC-000004"], now: at("2026-12-02") });
+    expect(r.status).toBe("succeeded");
+    expect(await sql`select * from representation_assignments where case_number = '00-RC-000004'`).toHaveLength(0);
+    const [it] = await sql`select reason, payload from review_items where kind = 'case_page_side_conflict' and ref = '00-RC-000004'`;
+    expect(it.reason).toBe("side_heading_conflict");
+    expect(it.payload.sides).toEqual(["Employer"]);
+  });
+
   it("a replay changes nothing; a counsel no longer listed is closed, not deleted", async () => {
     const same = site({ "00-RC-000002": casePageHtml([union, employerCounsel, { side: "Employer", type: "Employer", name: "Demo Employer 2" }], [["11/02/2026", "Signed RC Petition*", "Petitioner"]]) });
     const r = await syncCasePages(sql, { fetch: same.fetch, sleep: noSleep, now: at("2026-12-02"), cases: ["00-RC-000002"] });

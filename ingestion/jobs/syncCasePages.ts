@@ -24,7 +24,7 @@
 import { createHash } from "node:crypto";
 import type postgres from "postgres";
 import { acquireLease, LeaseHeldError, type Lease, type LeaseOptions } from "@/ingestion/jobs/lease";
-import { attorneyId, CasePageDriftError, docketKind, firmId, parseCasePage, sideRoles, type ParsedCasePage } from "@/ingestion/connectors/nlrb/casePage";
+import { attorneyId, CasePageDriftError, conflictingSides, docketKind, firmId, parseCasePage, sideRoles, type ParsedCasePage } from "@/ingestion/connectors/nlrb/casePage";
 import { unionFromName } from "@/ingestion/connectors/nlrb/electionResultsCsv";
 import { mergedFirmTargets, refreshFirmCandidates } from "@/ingestion/jobs/firms";
 
@@ -155,6 +155,12 @@ async function writePage(tx: postgres.TransactionSql, page: ParsedCasePage, now:
 
   // Participants: upsert what's listed; mark the rest as no longer listed (never delete).
   const roles = sideRoles(page.participants);
+  const conflicts = conflictingSides(page.participants);
+  if (conflicts.size) {
+    await tx`insert into review_items (kind, ref, reason, payload) values ('case_page_side_conflict', ${n}, 'side_heading_conflict',
+      ${tx.json({ sides: [...conflicts], participants: page.participants.filter((p) => conflicts.has(p.side)).map((p) => ({ side: p.side, type: p.ptype, name: p.name, firm: p.firm })) } as never)})
+      on conflict (kind, ref) do update set payload = excluded.payload, status = case when review_items.status = 'dismissed' then 'dismissed' else 'open' end`;
+  }
   const contactIds: number[] = [];
   for (const p of page.participants) {
     const [row] = await tx<{ id: number }[]>`insert into case_participants (case_number, side, ptype, name, firm, city, state, first_seen_at, last_seen_at, still_listed)
@@ -178,6 +184,13 @@ async function writePage(tx: postgres.TransactionSql, page: ParsedCasePage, now:
   const counsel = page.participants.filter((p) => p.ptype.toLowerCase().includes("legal"));
   const current = new Set<string>();
   for (const p of counsel) {
+    if (conflicts.has(p.side)) {
+      // Held for review: don't create, and don't mark anything stored as withdrawn.
+      const t = p.firm ? merged.get(firmId(p.firm)) : undefined;
+      const atty = attorneyId(p.name, t ? t.name : p.firm);
+      for (const r of ["employer", "union"]) current.add(`${atty}|${r}`);
+      continue;
+    }
     const role = roles.get(p.side) ?? "other";
     if (role === "other") continue; // e.g. counsel for an individual decertification petitioner
     // Follow owner-approved merges: a spelling that belongs to a merged firm lands on the kept firm.

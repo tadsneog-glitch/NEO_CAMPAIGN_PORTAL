@@ -272,3 +272,16 @@
 - **Touch targets** are at least 44 px on touch screens, and numbers don't wrap.
 - **Data note:** NLRB case pages list phone numbers but no emails, so the portal stores no employer or counsel emails.
 - **Tests:** 182 passing; lint and build pass.
+
+## 2026-12-03 — Phone numbers and counsel easier to find
+- **Owner report:** "not seeing any phone numbers … nor a list of attorneys."
+- **Findings (production):**
+  - the data was there: 824 of 884 open RC cases have employer counsel and 874 have phone numbers;
+  - the default list opens on the newest petitions, where employers often haven't listed counsel yet (9 of the first 25 had none);
+  - phone numbers were only on each case's own page;
+  - closed cases (1,981 of 56,996) and ULP charges (840 of 23,928) are still being read by the crawler.
+- **Changes:**
+  - **staff see tappable phone numbers in the Active Cases list:** employer numbers under Employer, and each lawyer's name and number under Legal representative, on desktop and in mobile cards. Loaded server-side only for editors and admins; never in public HTML, exports, embeds or previews (`lib/staff/contacts.ts`);
+  - the counsel cell now says when the NLRB page was checked ("None listed yet: case page checked Dec 2…") or that it hasn't been read yet, instead of the ambiguous "or not yet checked";
+  - **NLRB side mix-ups:** when a case page lists a union under the "Employer" heading (or the reverse), counsel on that side is held for review (Admin → Review → "NLRB side mix-ups") instead of being assigned, and nothing stored is marked withdrawn. The one existing case (18-RC-400197, Ford Harrison recorded as union counsel) was set to unverified, sent to review and audited.
+- **Tests:** 183 passing; lint and build pass. Checked against a local copy of 25 production cases.

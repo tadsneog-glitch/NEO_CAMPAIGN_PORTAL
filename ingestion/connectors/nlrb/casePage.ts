@@ -118,6 +118,22 @@ export function sideRoles(participants: PageParticipant[]): Map<string, CounselR
   return roles;
 }
 
+/**
+ * Sides whose heading contradicts the parties listed under it: an "Employer"
+ * heading that lists only a union, or a "Union" heading that lists only an
+ * employer. That's an NLRB data-entry mix-up (seen on 18-RC-400197), so counsel
+ * under such a side can't be assigned to either party without a person checking.
+ */
+export function conflictingSides(participants: PageParticipant[]): Set<string> {
+  const out = new Set<string>();
+  for (const side of new Set(participants.map((p) => p.side))) {
+    const types = new Set(participants.filter((p) => p.side === side).map((p) => p.ptype.toLowerCase()));
+    const employer = types.has("employer"), union = types.has("union");
+    if ((/^employer\b/i.test(side) && union && !employer) || (/^union\b/i.test(side) && employer && !union)) out.add(side);
+  }
+  return out;
+}
+
 /** Docket kind (procedural unless the document is a tally or certification). */
 export function docketKind(document: string): "procedural" | "tally" | "certification" {
   const d = document.toLowerCase();
