@@ -3,6 +3,7 @@ import { brand } from "@/lib/config/brand";
 import type { CaseStatus } from "@/lib/domain/types";
 import { fmtDateTime, STATUS_LABEL } from "@/lib/format";
 import { formatRecord, type RecordSummary } from "@/lib/records/methodology";
+import { EmailLink, PhoneLink } from "@/components/ContactLinks";
 
 export function DemoBanner({ show }: { show: boolean }) {
   if (!show) return null;
@@ -29,8 +30,8 @@ export function SiteFooter() {
         </div>
         <div>
           <p>
-            <a href={`mailto:${brand.contact.email}`}>{brand.contact.email}</a><br />
-            <a href={`tel:${brand.contact.phone.replace(/\D/g, "")}`}>{brand.contact.phone}</a><br />
+            <EmailLink email={brand.contact.email} /><br />
+            <PhoneLink phone={brand.contact.phone} label={`Call NEO Consulting Group at ${brand.contact.phone}`} /><br />
             <a href={brand.contact.website} rel="noopener">{brand.contact.website.replace(/^https?:\/\//, "")}</a>
           </p>
           <p><Link href="/methodology">Methodology &amp; sources</Link> · <Link href="/report-correction">Report a correction</Link></p>

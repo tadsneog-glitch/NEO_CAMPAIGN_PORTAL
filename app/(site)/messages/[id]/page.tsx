@@ -7,6 +7,7 @@ import { fmtDateTime } from "@/lib/format";
 import { Composer } from "@/components/messages/Composer";
 import { LiveUpdates } from "@/components/messages/LiveUpdates";
 import { blockMember, deleteMessage, leaveConversation, reportMessage } from "../actions";
+import { LinkifiedText } from "@/components/ContactLinks";
 
 // Private, per-visitor pages: never pre-rendered or cached.
 export const dynamic = "force-dynamic";
@@ -79,7 +80,7 @@ export default async function ConversationPage(props: PageProps<"/messages/[id]"
           <li key={m.id} className="card" style={m.sender_id === user.id ? { borderLeft: "4px solid var(--blue, #134074)" } : undefined}>
             <div className="row spread"><strong>{senderName(m)}</strong><span className="cell-sub">{fmtDateTime(m.created_at)}</span></div>
             {m.deleted_at ? <p className="muted">Message deleted.</p> : m.hidden_at ? <p className="muted">Removed by a moderator.</p> : (
-              <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{m.body}</p>
+              <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}><LinkifiedText text={m.body} /></p>
             )}
             {(A.get(m.id) ?? []).map((a) => (
               <p key={a.id}><a href={`/api/messages/file/${a.id}`} rel="noopener">📎 {a.file_name}</a> <span className="cell-sub">{kb(a.bytes)}</span></p>

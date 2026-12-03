@@ -7,6 +7,7 @@ import "server-only";
 import { getSessionUser, isStaff } from "@/lib/auth/session";
 import { db, hasDatabase } from "@/lib/db/client";
 import { fmtDate } from "@/lib/format";
+import { PhoneLink } from "@/components/ContactLinks";
 
 export async function StaffEmployerContacts({ caseNumber }: { caseNumber: string }) {
   if (!hasDatabase()) return null;
@@ -25,7 +26,7 @@ export async function StaffEmployerContacts({ caseNumber }: { caseNumber: string
           {rows.map((r, i) => (
             <li key={i}>
               <strong>{r.name}</strong>{r.firm ? ` · ${r.firm}` : ""} <span className="cell-sub">{r.ptype === "Employer" ? "Employer" : r.ptype.toLowerCase().includes("legal") ? "Employer's legal representative" : r.ptype}</span>
-              <span className="cell-sub"><a href={`tel:${r.phone.replace(/[^\d+x]/g, "").replace("x", ",")}`}>{r.phone}</a>{r.still_listed ? ` · listed on NLRB case page (checked ${fmtDate(r.last_seen_at.toISOString())})` : ` · no longer listed (last seen ${fmtDate(r.last_seen_at.toISOString())})`}</span>
+              <span className="cell-sub"><PhoneLink phone={r.phone} label={`Call ${r.name}: ${r.phone}`} />{r.still_listed ? ` · listed on NLRB case page (checked ${fmtDate(r.last_seen_at.toISOString())})` : ` · no longer listed (last seen ${fmtDate(r.last_seen_at.toISOString())})`}</span>
             </li>
           ))}
         </ul>
