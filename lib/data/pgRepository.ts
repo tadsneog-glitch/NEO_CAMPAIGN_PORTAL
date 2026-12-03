@@ -63,7 +63,7 @@ export async function pgListCases(q: CaseQuery): Promise<CasePage> {
 async function loadCases(numbers: string[]): Promise<NlrbCase[]> {
   if (!numbers.length) return [];
   const sql = db();
-  const [cases, units, unions, locs, reps, docket, docs] = await Promise.all([
+  const [cases, units, unions, locs, reps, docket, docs, checks] = await Promise.all([
     sql<Row[]>`select * from cases where case_number = any(${numbers})`,
     sql<Row[]>`select * from bargaining_units where case_number = any(${numbers}) order by unit_id`,
     sql<Row[]>`select cu.*, lo.name as local_name, po.name as parent_name from case_unions cu
@@ -74,7 +74,10 @@ async function loadCases(numbers: string[]): Promise<NlrbCase[]> {
                where ra.case_number = any(${numbers}) order by ra.appeared_on`,
     sql<Row[]>`select * from docket_events where case_number = any(${numbers}) order by event_date`,
     sql<Row[]>`select * from documents where case_number = any(${numbers}) order by doc_date`,
+    sql<Row[]>`select case_number, last_ok_at from (select case_number, case when last_http_status = 200 then last_checked_at end as last_ok_at
+               from case_page_checks where case_number = any(${numbers})) k`,
   ]);
+  const checkedAt = new Map(checks.map((k) => [k.case_number as string, k.last_ok_at ? iso(k.last_ok_at) : null]));
   const by = <T extends Row>(xs: T[]) => {
     const m = new Map<string, T[]>();
     for (const x of xs) m.set(x.case_number as string, [...(m.get(x.case_number as string) ?? []), x]);
@@ -98,6 +101,7 @@ async function loadCases(numbers: string[]): Promise<NlrbCase[]> {
         countSource: s(u.count_source), countAsOf: s(u.count_as_of), eligibleVoters: (u.eligible_voters as number) ?? null })),
       companyHeadcount: null,
       chargeWorkersEmployed: chargeWorkers(c),
+      casePageCheckedAt: checkedAt.get(n) ?? null,
       locations: locations.length ? locations : c.city || c.state ? [{ facility: null, city: s(c.city), state: s(c.state) }] : [],
       region: c.region_number ? { number: c.region_number as string, name: (c.region_name as string) ?? "" } : null,
       representatives: (R.get(n) ?? []).map(toAssignment),

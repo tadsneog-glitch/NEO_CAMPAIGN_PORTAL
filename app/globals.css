@@ -173,3 +173,5 @@ legend { font-family: var(--font-head); color: var(--navy); font-weight: 600; ma
 /* Tap-to-call / tap-to-email: keep numbers on one line and give a comfortable touch target. */
 .contact-link { white-space: nowrap; display: inline-block; padding-block: .3rem; text-underline-offset: 2px; }
 @media (pointer: coarse) { .contact-link { padding-block: .6rem; margin-block: -.3rem; } }
+
+.staff-phones { display: block; margin-top: .25rem; }

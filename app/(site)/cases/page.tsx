@@ -7,6 +7,9 @@ import { Freshness, StatusBadge } from "@/components/common";
 import { BASIS_LABEL, currentRecordYear } from "@/lib/records/methodology";
 import { fmtDate } from "@/lib/format";
 import { SaveSearchForm } from "@/components/MemberControls";
+import { StaffPhones } from "@/components/StaffPhones";
+import { getSessionUser, isStaff } from "@/lib/auth/session";
+import { loadStaffContacts } from "@/lib/staff/contacts";
 
 export const metadata: Metadata = { title: "Active Cases", description: "Searchable NLRB representation and unfair labor practice cases with eight key identifiers." };
 
@@ -15,6 +18,8 @@ const US_STATES = ["AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","
 export default async function CasesPage(props: PageProps<"/cases">) {
   const q = parseCaseQuery(await props.searchParams);
   const page = await listCases(q);
+  // Phone numbers only for signed-in staff, loaded server-side for this page of results.
+  const phones = isStaff(await getSessionUser()) ? await loadStaffContacts(page.rows.map((r) => r.c.caseNumber)) : null;
   const qs = toSearchParams(q).toString();
   const from = qs ? `?from=${encodeURIComponent(qs)}` : "";
   const thisYear = currentRecordYear();
@@ -100,11 +105,11 @@ export default async function CasesPage(props: PageProps<"/cases">) {
               <tbody>
                 {page.rows.map((r) => (
                   <tr key={r.c.caseNumber}>
-                    <td><EmployerCell r={r} from={from} /> <StatusBadge status={r.c.status} /></td>
+                    <td><EmployerCell r={r} from={from} /> <StatusBadge status={r.c.status} /><StaffPhones contacts={phones?.get(r.c.caseNumber)} kind="employer" /></td>
                     <td><UnionCell r={r} /></td>
                     <td><EmployeesCell r={r} /></td>
                     <td><LocationCell r={r} /></td>
-                    <td><CounselCell r={r} /></td>
+                    <td><CounselCell r={r} /><StaffPhones contacts={phones?.get(r.c.caseNumber)} kind="counsel" /></td>
                     <td><UnionRecordCell r={r} year={page.year} /></td>
                     <td><CounselRecordCell r={r} year={page.year} /></td>
                     <td><FiledCell r={r} /></td>
@@ -125,11 +130,11 @@ export default async function CasesPage(props: PageProps<"/cases">) {
                   <span className="cell-sub">{r.c.caseNumber} · filed {fmtDate(r.c.filingDate)} · show all eight fields</span>
                 </summary>
                 <dl>
-                  <dt>Employer</dt><dd><EmployerCell r={r} from={from} /></dd>
+                  <dt>Employer</dt><dd><EmployerCell r={r} from={from} /><StaffPhones contacts={phones?.get(r.c.caseNumber)} kind="employer" /></dd>
                   <dt>Union</dt><dd><UnionCell r={r} /></dd>
                   <dt>Employees</dt><dd><EmployeesCell r={r} /></dd>
                   <dt>Location</dt><dd><LocationCell r={r} /></dd>
-                  <dt>Employer counsel</dt><dd><CounselCell r={r} /></dd>
+                  <dt>Employer counsel</dt><dd><CounselCell r={r} /><StaffPhones contacts={phones?.get(r.c.caseNumber)} kind="counsel" /></dd>
                   <dt>Union record</dt><dd><UnionRecordCell r={r} year={page.year} /></dd>
                   <dt>Lawyer record</dt><dd><CounselRecordCell r={r} year={page.year} /></dd>
                   <dt>Filed</dt><dd><FiledCell r={r} /></dd>

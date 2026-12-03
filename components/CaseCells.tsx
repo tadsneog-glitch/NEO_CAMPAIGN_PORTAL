@@ -95,7 +95,12 @@ export function LocationCell({ r }: { r: CaseRow }) {
 }
 
 export function CounselCell({ r }: { r: CaseRow }) {
-  if (!r.counselRecords.length) return <span className="na">None listed<span className="cell-sub">No employer-side counsel listed on the NLRB case page, or not yet checked</span></span>;
+  if (!r.counselRecords.length) {
+    const checked = r.c.casePageCheckedAt;
+    return checked
+      ? <span className="na">None listed yet<span className="cell-sub">NLRB case page checked {fmtDate(checked)}: no employer-side counsel listed{r.c.status === "open" ? " (common in the first days after a filing; rechecked daily)" : ""}</span></span>
+      : <span className="na">Not checked yet<span className="cell-sub">The NLRB case page hasn&apos;t been read yet (or the last attempt failed); counsel appears once it is</span></span>;
+  }
   return (
     <>
       {r.counselRecords.map(({ assignment: a }, i) => (

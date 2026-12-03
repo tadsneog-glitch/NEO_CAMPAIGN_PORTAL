@@ -85,6 +85,8 @@ export interface NlrbCase {
    * charge (the case-search "No. of Employees" column). The charging party's own figure,
    * not verified, possibly one establishment; never a bargaining unit or company headcount.
    */
+  /** When the portal last read this case's NLRB page successfully (counsel and parties come from there). */
+  casePageCheckedAt?: string | null;
   chargeWorkersEmployed?: { value: number; source: string; asOf: string | null } | null;
   locations: Location[];
   region: { number: string; name: string } | null;
