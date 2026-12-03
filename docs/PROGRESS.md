@@ -258,3 +258,17 @@
   - the case-page crawler leaves ULP cases out unless `CASE_PAGES_ULP_PER_RUN` is set; otherwise 24k never-checked charges would have displaced the daily RC recheck and the closed-case backfill.
 - **Tests:** 173 passing; lint and build pass.
 - **Next:** owner imports the staged file after deploy; owner chooses a ULP crawl pace.
+
+## 2026-12-03 — Tap-to-call and tap-to-email
+- **Owner request:** every phone number and email opens the phone or mail app when tapped.
+- **Shared builders** (`lib/contact/links.ts`, `components/ContactLinks.tsx`):
+  - phone links dial with +1, and extensions dial after a pause (`tel:+17202215128,123`);
+  - only validated digits and addresses become links.
+- **Where:**
+  - the Contact page and site footer (NEO's email and phone);
+  - staff-only employer and counsel phone numbers on case pages;
+  - the reporter's email on Admin → Reports;
+  - phone numbers and emails typed in member messages are linked automatically (case numbers, IDs and dates are not).
+- **Touch targets** are at least 44 px on touch screens, and numbers don't wrap.
+- **Data note:** NLRB case pages list phone numbers but no emails, so the portal stores no employer or counsel emails.
+- **Tests:** 182 passing; lint and build pass.

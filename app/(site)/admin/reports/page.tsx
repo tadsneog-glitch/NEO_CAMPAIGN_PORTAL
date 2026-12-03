@@ -4,6 +4,7 @@ import { requireStaff } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { markReport } from "../actions";
 import { fmtDateTime } from "@/lib/format";
+import { EmailLink } from "@/components/ContactLinks";
 
 export const metadata: Metadata = { title: "Correction reports", robots: { index: false } };
 
@@ -22,7 +23,7 @@ export default async function ReportsPage() {
             <div className="row spread"><Link href={href}>{String(r.item)}</Link><span className="badge">{String(r.status)}</span></div>
             {/* Rendered as text: React escapes it, so submitted HTML cannot run. */}
             <p style={{ whiteSpace: "pre-wrap" }}>{String(r.message)}</p>
-            <small className="muted">{fmtDateTime((r.created_at as Date).toISOString())}{r.contact_email ? ` · ${r.contact_email}` : ""}</small>
+            <small className="muted">{fmtDateTime((r.created_at as Date).toISOString())}{r.contact_email ? <> · <EmailLink email={r.contact_email as string} subject={`Your correction report #${r.id}`} /></> : null}</small>
             {r.status === "new" && (
               <form action={markReport} className="row"><input type="hidden" name="id" value={String(r.id)} />
                 <button className="btn secondary" name="status" value="reviewed" type="submit">Mark reviewed</button>
