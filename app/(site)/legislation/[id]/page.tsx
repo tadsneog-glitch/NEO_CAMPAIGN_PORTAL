@@ -9,7 +9,9 @@ import { absUrl } from "@/lib/config/site";
 
 export async function generateMetadata(props: PageProps<"/legislation/[id]">): Promise<Metadata> {
   const l = await getLegal((await props.params).id);
-  return l ? { title: `${l.officialId}: ${l.title}`, description: `${LEGAL_KIND_LABEL[l.kind]} · ${l.status}` } : { title: "Not found" };
+  if (!l) return { title: "Not found" };
+  const title = `${l.officialId}: ${l.title}`, description = `${LEGAL_KIND_LABEL[l.kind]} · ${l.status}`;
+  return { title, description, openGraph: { title, description, url: `/legislation/${l.id}` } };
 }
 
 export default async function LegalItemPage(props: PageProps<"/legislation/[id]">) {

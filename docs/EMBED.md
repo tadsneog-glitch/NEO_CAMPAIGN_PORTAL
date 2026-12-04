@@ -41,14 +41,11 @@ Only public case fields: employer, case number, status, union, proposed unit siz
 Never member or account data, staff-only phone numbers, admin notes or private bookmarks.
 
 ## Security: which sites may show it
-- `/embed/*` may be framed by the portal itself (`'self'`) and the origins in `EMBED_ALLOWED_ORIGINS`. When that is unset, any https site may frame it.
+- `/embed/*` may be framed by the portal itself (`'self'`) and the origins in `EMBED_ALLOWED_ORIGINS`.
 - Every other route sends `X-Frame-Options: DENY` and `frame-ancestors 'none'`, so account, admin and member pages can't be framed anywhere.
-- **At launch of the company website**, set this on the **web** service in Render, then redeploy (the header is fixed at build time):
-  ```
-  EMBED_ALLOWED_ORIGINS=https://neoconsultinggroup.org https://www.neoconsultinggroup.org
-  ```
-- While the site is still under construction, leave it unset, so Hostinger's preview and temporary addresses also work.
-- If the widget disappears in the builder's preview after setting it, add the preview address shown in the browser bar. Wildcards such as `https://*.example.com` are allowed.
+- **Current setting:** `render.yaml` sets `EMBED_ALLOWED_ORIGINS=https://www.neoconsultinggroup.org https://neoconsultinggroup.org` on the web service. The widget works on the company website at that address (with or without "www").
+- **While the site is under construction:** Hostinger's editor and preview use a temporary address, so the widget may show as a blank box there until the site is published on neoconsultinggroup.org. To test on a temporary address, add it to `EMBED_ALLOWED_ORIGINS` on the web service (space-separated; wildcards such as `https://*.example.com` are allowed) and redeploy, since the header is fixed at build time. Remove it again after launch.
+- If unset, the default is any https site.
 
 ## If the portal moves to its own address
 After switching to, for example, `https://portal.neoconsultinggroup.org`, update `NEXT_PUBLIC_SITE_URL` and copy fresh snippets from `/widget`. Pasted snippets contain the full portal address.
