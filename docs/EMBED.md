@@ -43,7 +43,7 @@ Never member or account data, staff-only phone numbers, admin notes or private b
 ## Security: which sites may show it
 - `/embed/*` may be framed by the portal itself (`'self'`) and the origins in `EMBED_ALLOWED_ORIGINS`.
 - Every other route sends `X-Frame-Options: DENY` and `frame-ancestors 'none'`, so account, admin and member pages can't be framed anywhere.
-- **Current setting:** `render.yaml` sets `EMBED_ALLOWED_ORIGINS=https://www.neoconsultinggroup.org https://neoconsultinggroup.org` on the web service. The widget works on the company website at that address (with or without "www").
+- **Current setting:** `render.yaml` sets `EMBED_ALLOWED_ORIGINS=https://www.neoconsultinggroup.org https://neoconsultinggroup.org https://www.neolaborconsultinggroup.com https://neolaborconsultinggroup.com` on the web service. The widget works on both company websites (with or without "www"); if the neolaborconsultinggroup.com page is later moved to neoconsultinggroup.org, the same embed code works there unchanged.
 - **While the site is under construction:** Hostinger's editor and preview use a temporary address, so the widget may show as a blank box there until the site is published on neoconsultinggroup.org. To test on a temporary address, add it to `EMBED_ALLOWED_ORIGINS` on the web service (space-separated; wildcards such as `https://*.example.com` are allowed) and redeploy, since the header is fixed at build time. Remove it again after launch.
 - If unset, the default is any https site.
 

@@ -315,3 +315,7 @@
 - **Also:** `twitter:card summary_large_image`; legislation pages now set og:title and og:url; case descriptions use "Open"/"Closed".
 - **Correction:** `EMBED_ALLOWED_ORIGINS` is already set in `render.yaml` to neoconsultinggroup.org (with and without www), so the widget may not appear in Hostinger's temporary preview address. docs/EMBED.md updated.
 - **Tests:** 194 passing; lint and build pass. Cards were rendered from a local copy of production cases and from demo news and legislation, and checked visually. LinkedIn Post Inspector can only be used once deployed.
+
+## 2026-12-04 — Widget allowed on neolaborconsultinggroup.com
+- `EMBED_ALLOWED_ORIGINS` (render.yaml) now also lists https://neolaborconsultinggroup.com and its www form, so the public widget can be framed there. The header is fixed at build time, so a redeploy of the web service applies it.
+- Found while checking the Hostinger site: it already runs a Next.js site (headless WordPress in `cms/`) deployed from an uploaded archive, so a static upload or a Git deploy would replace it. The portal page there is added through that site's own project or a WordPress page, not by overwriting it.

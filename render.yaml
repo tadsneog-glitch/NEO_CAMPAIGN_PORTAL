@@ -27,7 +27,7 @@ services:
       - key: RATE_LIMIT_SALT
         generateValue: true
       - key: EMBED_ALLOWED_ORIGINS
-        value: https://www.neoconsultinggroup.org https://neoconsultinggroup.org
+        value: https://www.neoconsultinggroup.org https://neoconsultinggroup.org https://www.neolaborconsultinggroup.com https://neolaborconsultinggroup.com
 
   - type: worker
     name: neo-campaign-portal-worker
