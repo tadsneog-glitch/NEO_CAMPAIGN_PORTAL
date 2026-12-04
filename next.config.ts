@@ -18,8 +18,8 @@ const nextConfig: NextConfig = {
     return [
       // Default: nothing may be framed (protects account/admin routes).
       { source: "/((?!embed/).*)", headers: [...security, { key: "X-Frame-Options", value: "DENY" }, { key: "Content-Security-Policy", value: "frame-ancestors 'none'" }] },
-      // Public widget: framing allowed from origins listed in EMBED_ALLOWED_ORIGINS (space-separated), default any https origin.
-      { source: "/embed/:path*", headers: [...security, { key: "Content-Security-Policy", value: `frame-ancestors ${process.env.EMBED_ALLOWED_ORIGINS ?? "https:"}` }] },
+      // Public widget: framing allowed from the portal itself and the origins in EMBED_ALLOWED_ORIGINS (space-separated), default any https origin.
+      { source: "/embed/:path*", headers: [...security, { key: "Content-Security-Policy", value: `frame-ancestors 'self' ${process.env.EMBED_ALLOWED_ORIGINS ?? "https:"}` }] },
     ];
   },
 };

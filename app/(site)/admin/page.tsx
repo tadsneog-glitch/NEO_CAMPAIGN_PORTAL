@@ -39,6 +39,7 @@ export default async function AdminHome(props: PageProps<"/admin">) {
         <Link className="btn secondary" href="/admin/corrections">Correct a case</Link>
         <Link className="btn secondary" href="/admin/reports">Correction reports ({counts.new_reports})</Link>
         <Link className="btn secondary" href="/admin/firms">Law firms ({counts.firm_merges} to review)</Link>
+        <Link className="btn secondary" href="/widget">Website widget code</Link>
         <Link className="btn secondary" href="/admin/messages">Message reports ({counts.message_reports})</Link>
       </nav>
       <p className="muted">{counts.cases.toLocaleString()} cases · {counts.results.toLocaleString()} election results stored.</p>
