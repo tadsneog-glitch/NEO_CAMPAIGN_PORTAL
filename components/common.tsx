@@ -34,7 +34,7 @@ export function SiteFooter() {
             <PhoneLink phone={brand.contact.phone} label={`Call NEO Consulting Group at ${brand.contact.phone}`} /><br />
             <a href={brand.contact.website} rel="noopener">{brand.contact.website.replace(/^https?:\/\//, "")}</a>
           </p>
-          <p><Link href="/methodology">Methodology &amp; sources</Link> · <Link href="/report-correction">Report a correction</Link></p>
+          <p><Link href="/methodology">Methodology &amp; sources</Link> · <Link href="/report-correction">Report a correction</Link> · <Link href="/widget">Add the case widget to a website</Link></p>
         </div>
       </div>
     </footer>

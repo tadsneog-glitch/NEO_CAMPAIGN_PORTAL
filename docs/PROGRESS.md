@@ -285,3 +285,13 @@
   - the counsel cell now says when the NLRB page was checked ("None listed yet: case page checked Dec 2…") or that it hasn't been read yet, instead of the ambiguous "or not yet checked";
   - **NLRB side mix-ups:** when a case page lists a union under the "Employer" heading (or the reverse), counsel on that side is held for review (Admin → Review → "NLRB side mix-ups") instead of being assigned, and nothing stored is marked withdrawn. The one existing case (18-RC-400197, Ford Harrison recorded as union counsel) was set to unverified, sent to review and audited.
 - **Tests:** 183 passing; lint and build pass. Checked against a local copy of 25 production cases.
+
+## 2026-12-04 — Website widget, Hostinger-ready
+- **Owner request:** the website (to be hosted on Hostinger) is under construction; build the widget for it.
+- **Built:**
+  - `/widget` page: pick filters, number of cases and layout; live preview; two copy-paste snippets; step-by-step Hostinger Website Builder and WordPress instructions;
+  - improved `/embed/cases`: scope and count, status badges, proposed unit size, location, detailed or compact layout, "Open the full portal" button, source and last-verified line;
+  - `public/embed.js`: the auto-sizing loader;
+  - the portal may frame its own widget (`'self'`) for the preview.
+- **Docs:** docs/EMBED.md, including setting `EMBED_ALLOWED_ORIGINS` when the site launches.
+- **Tests:** 187 passing; lint and build pass; cross-origin embed test on desktop and phone. Not yet tested inside a real Hostinger site.

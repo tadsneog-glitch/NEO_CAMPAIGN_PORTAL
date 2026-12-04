@@ -175,3 +175,14 @@ legend { font-family: var(--font-head); color: var(--navy); font-weight: 600; ma
 @media (pointer: coarse) { .contact-link { padding-block: .6rem; margin-block: -.3rem; } }
 
 .staff-phones { display: block; margin-top: .25rem; }
+
+/* Embeddable widget (/embed/cases) */
+.embed-widget { padding: 1rem; background: #fff; margin: 0; color: var(--text, #1f2937); }
+.embed-head { display: flex; flex-direction: column; gap: .15rem; border-bottom: 3px solid var(--navy, #0B2545); padding-bottom: .5rem; margin-bottom: .5rem; }
+.embed-brand { font-family: var(--font-head); font-weight: 800; color: var(--navy, #0B2545); text-decoration: none; letter-spacing: .02em; }
+.embed-list > li { padding: .55rem 0; border-bottom: 1px solid #e5e7eb; }
+.embed-list.compact > li { padding: .3rem 0; }
+.embed-list a { color: var(--blue, #134074); }
+.embed-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: .75rem; }
+.copy-code textarea { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem; background: #f4f5f7; border: 1px solid #d1d5db; border-radius: 6px; padding: .6rem; resize: vertical; }
+.copy-code label { display: block; font-weight: 600; margin-bottom: .3rem; }
