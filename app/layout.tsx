@@ -13,6 +13,7 @@ export const metadata: Metadata = {
   title: { default: `${brand.productName} | ${brand.brandName}`, template: `%s | ${brand.productName}` },
   description: "Public NLRB campaign intelligence: representation and unfair labor practice cases, election records with transparent methodology, labor law news and legislation.",
   openGraph: { siteName: brand.productName, type: "website" },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

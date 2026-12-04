@@ -295,3 +295,23 @@
   - the portal may frame its own widget (`'self'`) for the preview.
 - **Docs:** docs/EMBED.md, including setting `EMBED_ALLOWED_ORIGINS` when the site launches.
 - **Tests:** 187 passing; lint and build pass; cross-origin embed test on desktop and phone. Not yet tested inside a real Hostinger site.
+
+## 2026-12-04 — Branded social preview images
+- **Owner request:** share the portal on LinkedIn. LinkedIn can't run the widget, so links show a preview card instead; added branded images for those cards.
+- **Built (`lib/og/`):**
+  - 1200×630 PNG Open Graph and X cards, rendered on the server with next/og;
+  - navy background, Montserrat and Open Sans, a text wordmark only (no invented logo);
+  - **site-wide card**, used for the dashboard, the case list and other pages;
+  - **case card:**
+    - case type and number, a status chip, the employer;
+    - the union, proposed unit size, place and region;
+    - employer counsel firm (only current, verified, employer-side counsel; "in-house" when the listing names the employer itself);
+    - the filing date;
+    - charges say "allegations are not findings";
+  - **news card:** category, verification label and source;
+  - **legislation card:** kind ("Bill (proposed — not law)"), status, latest action and dates;
+  - demo content is flagged in crimson;
+  - only public page facts; no member, account or staff-only data.
+- **Also:** `twitter:card summary_large_image`; legislation pages now set og:title and og:url; case descriptions use "Open"/"Closed".
+- **Correction:** `EMBED_ALLOWED_ORIGINS` is already set in `render.yaml` to neoconsultinggroup.org (with and without www), so the widget may not appear in Hostinger's temporary preview address. docs/EMBED.md updated.
+- **Tests:** 194 passing; lint and build pass. Cards were rendered from a local copy of production cases and from demo news and legislation, and checked visually. LinkedIn Post Inspector can only be used once deployed.

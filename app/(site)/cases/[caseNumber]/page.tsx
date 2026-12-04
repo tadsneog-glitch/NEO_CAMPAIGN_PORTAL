@@ -8,7 +8,7 @@ import { Freshness, StatusBadge } from "@/components/common";
 import { ShareTools } from "@/components/ShareTools";
 import { BookmarkButton } from "@/components/MemberControls";
 import { absUrl } from "@/lib/config/site";
-import { CASE_TYPE_NAMES, fmtCount, fmtDate, fmtDateTime } from "@/lib/format";
+import { CASE_TYPE_NAMES, fmtCount, fmtDate, fmtDateTime, STATUS_LABEL } from "@/lib/format";
 import { BASIS_LABEL } from "@/lib/records/methodology";
 import { StaffEmployerContacts } from "@/components/StaffEmployerContacts";
 
@@ -20,7 +20,7 @@ export async function generateMetadata(props: PageProps<"/cases/[caseNumber]">):
   if (!d) return { title: "Case not found" };
   const c = d.row.c;
   const title = `${c.employer.legalName ?? c.name} — ${c.caseNumber}`;
-  const description = `${CASE_TYPE_NAMES[c.caseType] ?? c.caseType} · ${c.status} · filed ${fmtDate(c.filingDate)}${c.isDemo ? " · DEMO DATA (fictional)" : ""}`;
+  const description = `${CASE_TYPE_NAMES[c.caseType] ?? c.caseType} · ${STATUS_LABEL[c.status]} · filed ${fmtDate(c.filingDate)}${c.isDemo ? " · DEMO DATA (fictional)" : ""}`;
   return { title, description, alternates: { canonical: `/cases/${c.caseNumber}` }, openGraph: { title, description, url: `/cases/${c.caseNumber}` } };
 }
 
