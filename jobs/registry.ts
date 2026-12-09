@@ -11,6 +11,7 @@ import { importElectionResults, recomputeAggregates } from "@/ingestion/jobs/imp
 import { reprocessStoredResults } from "@/ingestion/jobs/reprocess";
 import { importRecentFilings, RF_SOURCE_ID } from "@/ingestion/jobs/importRecentFilings";
 import { CasePagesLockedError, syncCasePages } from "@/ingestion/jobs/syncCasePages";
+import { discoverFilings, DiscoveryLockedError } from "@/ingestion/jobs/discoverFilings";
 import { NewsLockedError, syncNews } from "@/ingestion/jobs/syncNews";
 import { sendMessageAlerts } from "@/ingestion/jobs/messageEmails";
 import { exportTimeFromFileName } from "@/ingestion/connectors/nlrb/recentFilingsCsv";
@@ -64,6 +65,24 @@ export const JOBS: JobDef[] = [
         return { runId: r.runId, ...r.report };
       } catch (e) {
         if (e instanceof CasePagesLockedError) throw new NonRetryable(e.message);
+        throw e;
+      }
+    },
+  },
+  {
+    name: "nlrb-recent-filings",
+    description: "New NLRB petitions and charges from the Recent Filings page (last 14 days); adds new cases and updates open/closed status",
+    inactiveReason: () => null,
+    expireInSeconds: 1500,
+    run: async ({ sql }) => {
+      try {
+        const kinds = process.env.RECENT_FILINGS_INCLUDE_ULP === "0" ? (["R"] as const) : (["R", "C"] as const);
+        const r = await discoverFilings(sql, { kinds: [...kinds], lookbackDays: Number(process.env.RECENT_FILINGS_LOOKBACK_DAYS ?? 14) });
+        if (r.status === "failed") throw new Error(r.error ?? "New-filing discovery failed");
+        const { insertedCases, ...summary } = r.report;
+        return { runId: r.runId, status: r.status, note: r.error, ...summary, insertedSample: insertedCases.slice(0, 20) };
+      } catch (e) {
+        if (e instanceof DiscoveryLockedError) throw new NonRetryable(e.message);
         throw e;
       }
     },
@@ -142,7 +161,6 @@ export async function importUploaded(sql: postgres.Sql, uploadId: number) {
 
 /** Not yet runnable; listed so the gap is visible rather than silent. */
 export const PLANNED_JOBS = [
-  { name: "nlrb-case-discovery", cadence: "every 60 minutes", reason: "Automated download of the NLRB case-search export not yet verified; Recent Filings CSVs are imported by an admin" },
   { name: "news-media-and-social", cadence: "every 2 hours", reason: "News media, law-firm alerts and social platforms need licensing or API credentials; official sources run in news-sync" },
 ];
 

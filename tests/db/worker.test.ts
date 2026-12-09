@@ -18,7 +18,7 @@ describe.skipIf(!ADMIN_URL)("background worker (pg-boss)", () => {
 
   it("starts, reports inactive jobs honestly, registers DST-aware schedules and heartbeats", async () => {
     w = await startWorker({ databaseUrl: url, log: () => {} });
-    expect(w.active).toEqual(["nightly-reconcile", "nlrb-case-pages", "news-sync", "import-election-file", "recompute-records", "reprocess-elections"]);
+    expect(w.active).toEqual(["nightly-reconcile", "nlrb-case-pages", "nlrb-recent-filings", "news-sync", "import-election-file", "recompute-records", "reprocess-elections"]);
     expect(w.inactive).toEqual([{ name: "congress-bills", reason: "CONGRESS_API_KEY is not set" },
       { name: "message-email-alerts", reason: "SMTP_URL and MAIL_FROM are not set (outgoing email not configured)" }]);
     const [hb] = await sql`select worker_id, jobs from worker_heartbeats`;
@@ -27,7 +27,7 @@ describe.skipIf(!ADMIN_URL)("background worker (pg-boss)", () => {
     await boss.start();
     const s = await boss.getSchedules();
     await boss.stop({ graceful: false });
-    expect(s.map((x) => [x.name, x.cron, x.options?.tz ?? (x as unknown as { tz?: string }).tz]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))).toEqual([["news-sync", "41 */2 * * *", "America/New_York"], ["nightly-reconcile", "17 3 * * *", "America/New_York"], ["nlrb-case-pages", "23 * * * *", "America/New_York"]]);
+    expect(s.map((x) => [x.name, x.cron, x.options?.tz ?? (x as unknown as { tz?: string }).tz]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))).toEqual([["news-sync", "41 */2 * * *", "America/New_York"], ["nightly-reconcile", "17 3 * * *", "America/New_York"], ["nlrb-case-pages", "23 * * * *", "America/New_York"], ["nlrb-recent-filings", "53 * * * *", "America/New_York"]]);
   });
 
   it("executes a queued job in the worker process with no browser involved", async () => {

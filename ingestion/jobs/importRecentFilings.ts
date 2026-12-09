@@ -18,7 +18,7 @@ export const RF_SOURCE_ID = "nlrb-case-search";
 const LEASE = "import:nlrb-recent-filings";
 export const COUNT_SOURCE = 'NLRB case search export, "No. of Employees" (petitioned unit, as reported)';
 
-const CATEGORY = (t: string) => (/^(RC|RM|RD|UD|UC|AC)$/.test(t) ? "representation" : t.startsWith("C") ? "ulp" : "other");
+export const CATEGORY = (t: string) => (/^(RC|RM|RD|UD|UC|AC)$/.test(t) ? "representation" : t.startsWith("C") ? "ulp" : "other");
 
 /** Rows per category ("representation", "ulp", "other") in a report's byCaseType. */
 export function rowsByCategory(byCaseType: Record<string, number> | null | undefined): Record<string, number> {
@@ -185,7 +185,7 @@ async function writeUnits(tx: postgres.TransactionSql, cases: NormalizedFiling[]
   }
 }
 
-async function writeReview(tx: postgres.TransactionSql, items: RfReviewItem[]): Promise<number> {
+export async function writeReview(tx: postgres.TransactionSql, items: RfReviewItem[]): Promise<number> {
   let n = 0;
   for (const c of chunks(items, 500)) {
     const r = await tx`insert into review_items ${tx(c.map((i) => ({ kind: "case_search_row", ref: i.ref, reason: i.reason, payload: tx.json(i.payload as never) })))}

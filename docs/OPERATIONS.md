@@ -10,7 +10,8 @@
 | `news-sync` | `41 */2 * * *` (every 2 h) | Official news: NLRB RSS feeds and Federal Register rules and proposed rules. One source failing doesn't stop the other. See docs/SOURCES/official-news.md. |
 | `message-email-alerts` | `*/10 * * * *` | Opt-in "you have new messages" emails (no content). Inactive until `SMTP_URL` and `MAIL_FROM` are set on the worker. See docs/MESSAGING.md. |
 | `nlrb-case-pages` | `23 * * * *` (hourly) | Reads up to 80 NLRB case pages (one every 3 s): open cases about daily, then closed-case backfill. Records participants, counsel (dated by first observation), unions on petitions and the latest docket rows. Unfair labor practice charges only when `CASE_PAGES_ULP_PER_RUN` is set (extra pages per run, default 0 = off). See docs/SOURCES/nlrb-case-pages.md. Optional env: `CASE_PAGES_PER_RUN`, `CASE_PAGES_ULP_PER_RUN`. |
-| `nlrb-case-discovery` (every 60 min) and `news-discovery` (every 2 h) | not scheduled | Not built. Listed as "Not built" in Admin. |
+| `nlrb-recent-filings` | `53 * * * *` (hourly) | New-filing discovery from NLRB's Recent Filings page: reads the last 14 days of petitions and charges (newest first, 100 per page, one page every 3 s; about 8 pages, 35 s), adds cases the portal doesn't have and updates open/closed status of recent cases. A total that drops below half of the last run's is held. See docs/SOURCES/nlrb-recent-filings-page.md. Optional env: `RECENT_FILINGS_LOOKBACK_DAYS` (default 14), `RECENT_FILINGS_INCLUDE_ULP=0` to skip charges. |
+| `news-discovery` (every 2 h) | not scheduled | News media and social sources: not built. Listed as "Not built" in Admin. |
 
 - Cron is evaluated in each schedule's time zone by pg-boss, so DST is handled; timestamps are stored in UTC.
 - Admins change a cadence by updating `job_schedules`. The worker picks up changes within 5 minutes.
