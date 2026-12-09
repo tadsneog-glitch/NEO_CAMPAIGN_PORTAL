@@ -319,3 +319,9 @@
 ## 2026-12-04 — Widget allowed on neolaborconsultinggroup.com
 - `EMBED_ALLOWED_ORIGINS` (render.yaml) now also lists https://neolaborconsultinggroup.com and its www form, so the public widget can be framed there. The header is fixed at build time, so a redeploy of the web service applies it.
 - Found while checking the Hostinger site: it already runs a Next.js site (headless WordPress in `cms/`) deployed from an uploaded archive, so a static upload or a Git deploy would replace it. The portal page there is added through that site's own project or a WordPress page, not by overwriting it.
+
+## 2026-12-09 — Automatic new-filing discovery (hourly)
+- **Problem:** the newest case in the portal was filed 2026-11-30 because new filings only arrived through the owner's manual CSV export.
+- **Built:** job `nlrb-recent-filings` (hourly at :53 Eastern) reads NLRB's Recent Filings page for the last 14 days of representation petitions and unfair labor practice charges, adds new cases and updates open/closed status of recent cases. Connector `ingestion/connectors/nlrb/recentFilingsPage.ts`, job `ingestion/jobs/discoverFilings.ts`, migration `0016_recent_filings_page.sql`, contract `docs/SOURCES/nlrb-recent-filings-page.md`. Replaces the "nlrb-case-discovery: not built" placeholder.
+- **Tested:** 13 new tests (parser, drift, entities, Eastern cutoff, inserts, units only for petitions, status update with locks and audit, repeat-safety, partial pages, source failure, volume-drop hold, charges off). Full suite 207 passing; lint and typecheck clean. Live run into a local copy: 8 pages, 34 s, 74 petitions and 653 charges in the window; replay changed nothing.
+- **Not yet:** closures of cases older than 14 days still need the CSV export or a future status crawl.

@@ -105,7 +105,11 @@ export function hashRfRow(r: RfRow): string {
 }
 
 export function normalizeRecentFilings(text: string, fileName?: string | null): { cases: NormalizedFiling[]; review: RfReviewItem[]; report: RfReport } {
-  const rows = parseRecentFilings(text);
+  return normalizeRfRows(parseRecentFilings(text), exportTimeFromFileName(fileName));
+}
+
+/** Shared by the CSV export and the Recent Filings web page (same fields; the page lacks some, left blank). */
+export function normalizeRfRows(rows: RfRow[], exportedAt: string | null): { cases: NormalizedFiling[]; review: RfReviewItem[]; report: RfReport } {
   const review: RfReviewItem[] = [];
   const byNumber = new Map<string, RfRow[]>();
   for (const r of rows) byNumber.set(r["Case Number"], [...(byNumber.get(r["Case Number"]) ?? []), r]);
@@ -152,7 +156,7 @@ export function normalizeRecentFilings(text: string, fileName?: string | null): 
     byCaseType: count(cases.map((c) => c.caseType)), byStatus: count(cases.map((c) => c.statusDetail || "(blank)")),
     open: cases.filter((c) => c.status === "open").length, withEmployees: cases.filter((c) => c.employees !== null).length,
     byReviewReason: count(review.map((x) => x.reason)) as RfReport["byReviewReason"],
-    exportedAt: exportTimeFromFileName(fileName),
+    exportedAt,
   };
   return { cases, review, report };
 }
